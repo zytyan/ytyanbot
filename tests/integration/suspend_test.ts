@@ -157,7 +157,17 @@ Deno.test("suspension suppresses in-flight and queued replies while retaining su
     assertEquals(run.assistant_payload, result.assistantPayload);
     assertEquals(run.output_tokens, 2);
     // An explicit later redelivery uses the saved response and never calls the model again.
+    service.setSessionSuspension(id, null);
+    const signal = new AbortController().signal;
+    assertEquals(await service.redeliverSaved(run.id, signal), false);
+    service.setSessionSuspension(id, "off");
+    const redeliveries = await Promise.all([
+      service.redeliverSaved(run.id, signal),
+      service.redeliverSaved(run.id, signal),
+    ]);
+    assertEquals(redeliveries.sort(), [false, true]);
     await service.handle(first);
+    assertEquals(telegram.calls.filter((call) => call.method === "rich").length, 1);
     assertEquals(models, 1);
     assertEquals(repository.runForRequest(-100, 1)!.status, "delivered");
     assertEquals(

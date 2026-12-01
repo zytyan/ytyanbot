@@ -1,0 +1,358 @@
+import { useState } from "react";
+import Button from "antd-mobile/es/components/button";
+import Dialog from "antd-mobile/es/components/dialog";
+import Switch from "antd-mobile/es/components/switch";
+import { ChartColumn, MessagesSquare, UsersRound } from "lucide-react";
+import {
+  api,
+  Box,
+  Chart,
+  Empty,
+  ErrorLine,
+  Field,
+  href,
+  LinkRow,
+  Load,
+  number,
+  PageButtons,
+  query,
+  Subhead,
+  useAction,
+  useData,
+  Values,
+} from "./ui.jsx";
+
+export function Groups() {
+  const [q, setQ] = useState("");
+  const [offset, setOffset] = useState(0);
+  const state = useData(query("groups", { q, offset }));
+  return (
+    <>
+      <Field label="查找群组">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOffset(0);
+          }}
+          placeholder="群名或 Telegram ID"
+        />
+      </Field>
+      <Load state={state}>
+        {(data) => (
+          <>
+            <Box className="rows">
+              {data.items.length
+                ? data.items.map((g) => (
+                  <LinkRow
+                    icon={UsersRound}
+                    key={g.id}
+                    title={g.name || String(g.id)}
+                    note={String(g.id)}
+                    to={href("group", { chatId: g.id })}
+                  />
+                ))
+                : <Empty />}
+            </Box>
+            <PageButtons offset={offset} data={data} update={setOffset} />
+          </>
+        )}
+      </Load>
+    </>
+  );
+}
+const settings = [
+  ["auto_cvt_bili", "autoCvtBili", "转换 B 站链接"],
+  ["auto_calculate", "autoCalculate", "自动计算"],
+  ["auto_exchange", "autoExchange", "汇率换算"],
+  ["auto_check_adult", "autoCheckAdult", "图片审核"],
+  ["resp_nsfw_msg", "respNsfwMsg", "响应 NSFW 图库请求"],
+];
+export function ModelForm({ group, session, topicId = 0, reload }) {
+  const current = session || group.selection;
+  const encoded = (m) => JSON.stringify([m.provider, m.model]);
+  const [model, setModel] = useState(encoded(current));
+  const action = useAction();
+  const models = group.models;
+  const field = session ? "会话 #" + session.id : "本群的新会话";
+  return (
+    <>
+      <Field label="模型">
+        <select value={model} onChange={(e) => setModel(e.target.value)}>
+          {!models.some((m) => encoded(m) === encoded(current)) && (
+            <option value={encoded(current)}>
+              {current.model} · {current.provider}
+            </option>
+          )}
+          {models.map((m) => (
+            <option key={encoded(m)} value={encoded(m)}>
+              {m.label || m.model} · {m.provider}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Button
+        color="primary"
+        disabled={action.busy || model === encoded(current)}
+        loading={action.busy}
+        onClick={() =>
+          action.run(async () => {
+            const [provider, name] = JSON.parse(model);
+            if (
+              !await Dialog.confirm({
+                title: "切换模型",
+                content: "应用范围：" + field + "。",
+                confirmText: "切换",
+                cancelText: "取消",
+              })
+            ) return;
+            await api("model", {
+              body: {
+                chatId: group.id,
+                topicId,
+                sessionId: session?.id,
+                provider,
+                model: name,
+              },
+            });
+            reload();
+          })}
+      >
+        保存模型
+      </Button>
+      <ErrorLine>{action.error}</ErrorLine>
+    </>
+  );
+}
+function PromptForm({ group, topicId, reload }) {
+  const [prompt, setPrompt] = useState(group.prompt || "");
+  const action = useAction();
+  async function save(value) {
+    if (
+      !await Dialog.confirm({
+        title: value === null ? "恢复默认提示词" : "保存提示词",
+        content: "将影响 " + (group.name || group.id) + " 的话题 " + topicId +
+          "。",
+        confirmText: "确认",
+        cancelText: "取消",
+      })
+    ) return;
+    await api("prompt", { body: { chatId: group.id, topicId, prompt: value } });
+    reload();
+  }
+  return (
+    <>
+      <Field label="系统提示词">
+        <textarea
+          rows={6}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+      </Field>
+      <div className="actions">
+        <Button
+          color="primary"
+          disabled={action.busy || !prompt.trim() || prompt === group.prompt}
+          onClick={() => action.run(() => save(prompt))}
+        >
+          保存提示词
+        </Button>
+        <Button
+          disabled={action.busy}
+          onClick={() => action.run(() => save(null))}
+        >
+          恢复默认
+        </Button>
+      </div>
+      <ErrorLine>{action.error}</ErrorLine>
+    </>
+  );
+}
+export function Group({ params }) {
+  const chatId = Number(params.chatId);
+  const topicId = Number(params.topicId || 0);
+  const state = useData(query("group", { chatId, topicId }));
+  const action = useAction();
+  const [topic, setTopic] = useState(String(topicId));
+  return (
+    <Load state={state}>
+      {(g) => (
+        <>
+          <div className="context">
+            <UsersRound size={20} />
+            <div>
+              <strong>{g.name || "群组"}</strong>
+              <small>{g.id}</small>
+            </div>
+          </div>
+          <Box className="rows">
+            <LinkRow
+              icon={ChartColumn}
+              title="群统计"
+              note="日报、活跃时段与发言排行"
+              to={href("stats", { chatId })}
+            />
+            <LinkRow
+              icon={MessagesSquare}
+              title="群内 AI 会话"
+              to={href("sessions", { chatId })}
+            />
+          </Box>
+          <Subhead>自动功能</Subhead>
+          <Box className="rows">
+            {settings.map(([field, key, label]) => (
+              <div className="setting" key={field}>
+                <span id={field}>{label}</span>
+                <Switch
+                  aria-label={label}
+                  checked={Boolean(g.config[key])}
+                  disabled={action.busy}
+                  onChange={(val) =>
+                    action.run(async () => {
+                      await api("group-setting", {
+                        body: { chatId, field, value: val },
+                      });
+                      state.reload();
+                    }, "设置已保存")}
+                />
+              </div>
+            ))}
+          </Box>
+          <ErrorLine>{action.error}</ErrorLine>
+          <Subhead>新会话默认模型</Subhead>
+          <Box>
+            <ModelForm group={g} topicId={topicId} reload={state.reload} />
+          </Box>
+          <Subhead>话题提示词</Subhead>
+          <Box>
+            <form
+              className="inline-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (/^\d+$/.test(topic)) {
+                  location.hash = href("group", {
+                    chatId,
+                    topicId: topic,
+                  });
+                }
+              }}
+            >
+              <Field label="话题 ID（0 为默认话题）">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={topic}
+                  list="topics"
+                  onChange={(e) => setTopic(e.target.value)}
+                />
+                <datalist id="topics">
+                  {g.topics.map((t) => <option key={t} value={t} />)}
+                </datalist>
+              </Field>
+              <Button type="submit" disabled={Number(topic) === topicId}>
+                读取
+              </Button>
+            </form>
+            <div className="scope">当前编辑 · 话题 {topicId}</div>
+            <PromptForm
+              key={topicId}
+              group={g}
+              topicId={topicId}
+              reload={state.reload}
+            />
+          </Box>
+        </>
+      )}
+    </Load>
+  );
+}
+export function Stats({ params }) {
+  const [days, setDays] = useState("7");
+  const [date, setDate] = useState("");
+  const chatId = Number(params.chatId);
+  const state = useData(query("stats", { chatId, days, date }));
+  return (
+    <>
+      <div className="scope">群组 {chatId}</div>
+      <div className="filters">
+        <Field label="时间范围">
+          <select value={days} onChange={(e) => setDays(e.target.value)}>
+            <option value="1">单日日报</option>
+            <option value="7">近 7 天</option>
+            <option value="30">近 30 天</option>
+          </select>
+        </Field>
+        <Field label="截止日期">
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </Field>
+      </div>
+      <Load state={state}>
+        {(d) => {
+          const sum = (k) => d.days.reduce((n, r) => n + r[k], 0);
+          return (
+            <>
+              <Subhead
+                extra={
+                  <small>
+                    UTC{d.timezone >= 0 ? "+" : ""}
+                    {d.timezone / 3600}
+                  </small>
+                }
+              >
+                发言趋势
+              </Subhead>
+              <Box>
+                <div className="metric">
+                  {number(sum("messages"))}
+                  <small>条消息</small>
+                </div>
+                <Chart
+                  items={d.days}
+                  value={(r) => r.messages}
+                  label="每日发言条数"
+                />
+                <Values
+                  items={[
+                    ["图片", number(sum("photos"))],
+                    ["视频", number(sum("videos"))],
+                    ["贴纸", number(sum("stickers"))],
+                    ["转发", number(sum("forwards"))],
+                  ]}
+                />
+              </Box>
+              <Subhead>活跃时段</Subhead>
+              <Box>
+                <Chart
+                  items={d.hours.map((messages) => ({ messages }))}
+                  value={(r) => r.messages}
+                  label="群当地时间各小时发言量"
+                />
+              </Box>
+              <Subhead>发言排行</Subhead>
+              <Box className="rows">
+                {d.ranking.length
+                  ? d.ranking.map((r, i) => (
+                    <div key={r.userId} className="setting">
+                      <span>
+                        <b className="rank">{i + 1}</b>
+                        {r.name || r.userId}
+                      </span>
+                      <strong>{number(r.messages)}</strong>
+                    </div>
+                  ))
+                  : <Empty />}
+              </Box>
+            </>
+          );
+        }}
+      </Load>
+    </>
+  );
+}

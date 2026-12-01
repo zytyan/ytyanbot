@@ -1,5 +1,6 @@
 bot-token: ""
 god: 123456789
+# admin-url: "https://ytyan-admin.example.com"
 my-chats: []
 ai-chats: []
 content-moderator:

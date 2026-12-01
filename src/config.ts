@@ -4,6 +4,12 @@ import { dirname, resolve } from "node:path";
 
 const rawConfigSchema = z.object({
   "bot-token": z.string().default(""),
+  "admin-port": z.number().int().min(1).max(65535).default(4020),
+  "admin-url": z.url().refine((value) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" &&
+      !url.search && !url.hash;
+  }, "admin-url must be an HTTPS origin").optional(),
   god: z.number().int().default(0),
   "my-chats": z.array(z.number().int()).default([]),
   "ai-chats": z.array(z.number().int()).default([]),
@@ -39,6 +45,8 @@ const rawConfigSchema = z.object({
 
 export interface AppConfig {
   readonly botToken: string;
+  readonly adminUrl?: string;
+  readonly adminPort?: number;
   readonly god: number;
   readonly myChats: readonly number[];
   readonly aiChats: readonly number[];
@@ -84,6 +92,8 @@ export function parseConfig(text: string): AppConfig {
   return Object.freeze({
     botToken: env("YTYAN_BOT_TOKEN") ?? raw["bot-token"],
     god: raw.god,
+    adminUrl: raw["admin-url"],
+    adminPort: raw["admin-port"],
     myChats: Object.freeze([...raw["my-chats"]]),
     aiChats: Object.freeze([...raw["ai-chats"]]),
     contentModerator: Object.freeze({
@@ -154,6 +164,8 @@ export class ConfigStore {
           const current = this.#value;
           if (
             current.databasePath !== next.databasePath ||
+            current.adminUrl !== next.adminUrl ||
+            current.adminPort !== next.adminPort ||
             current.aiMediaPath !== next.aiMediaPath ||
             current.botToken !== next.botToken ||
             current.telegramApiUrl !== next.telegramApiUrl

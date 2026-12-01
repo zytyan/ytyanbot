@@ -131,6 +131,22 @@ deno task compile
 `--allow-sys=hostname`；编译额外允许 `inspector` 供 CPU/heap 诊断，不开放全部系统信息或环境变量。
 `deploy/ytyanbot-ts-test.service` 仅用于独立测试 Bot，不会替换生产单元。
 
+## 所有者 Web 管理后台
+
+在 Bot 配置中设置 HTTPS 根地址 `admin-url` 后启动，监听 `127.0.0.1:4020`（可通过 `admin-port`
+更改）。域名与反向代理配置见 [后台域名](docs/admin-hosting.md)。 Bot 会为 `god`
+的私聊注册「管理后台」菜单，也支持在该私聊输入 `/admin`。
+
+React 和 Ant Design Mobile 源码位于 `web/`。源码运行前用 `deno task admin:build`
+生成前端；`deno task compile` 自动构建并嵌入页面。构建机需要 Node.js 与 npm。
+
+后台每个 API 都校验 Telegram Mini App 原始 `initData` 的 HMAC、`auth_date` 与当前 `god` 用户
+ID。登录一小时后，重新从 Telegram 私聊打开。后台与 Bot 共用会话暂停、模型设置、
+交付锁与统计缓存，业务查询来自 `sql/queries.sql`。概览与用量按 UTC+8 汇总，群报表按群配置时区汇总。
+
+手动重新交付会重新核对请求状态、会话模型和暂停状态，只允许重新交付本会话最新且已保存结果的请求。
+数据库备份可选择包含媒体，文件通过鉴权连接下载。
+
 ## 已验证
 
 - `deno fmt --check`

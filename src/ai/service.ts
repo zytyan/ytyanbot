@@ -200,23 +200,58 @@ export class AiService {
     if (this.#isSuspended(target.id)) return;
     traceTags({ session_id: target.id, provider: target.provider, model: target.model });
     const stopActivity = stopEarlyActivity ?? this.startActivity(message);
-    let suspended = false;
-    const stop = () => {
-      suspended = true;
-      stopActivity();
-    };
-    const active = this.#active.get(target.id) ?? new Set<() => void>();
-    this.#active.set(target.id, active);
-    active.add(stop);
     try {
-      await this.#locks.use(String(target.id), async () => {
-        await this.#handleLocked(target, message, () => suspended || this.#isSuspended(target.id));
-      }, "queue.ai_session");
+      await this.#withSessionLock(target.id, stopActivity, async (suspended) => {
+        await this.#handleLocked(target, message, suspended);
+      });
     } finally {
-      active.delete(stop);
-      if (!active.size) this.#active.delete(target.id);
       stopActivity();
     }
+  }
+
+  async #withSessionLock<T>(
+    id: number,
+    onSuspend: () => void,
+    operation: (suspended: () => boolean) => Promise<T>,
+  ): Promise<T> {
+    let interrupted = this.#isSuspended(id);
+    const stop = () => {
+      interrupted = true;
+      onSuspend();
+    };
+    const active = this.#active.get(id) ?? new Set<() => void>();
+    this.#active.set(id, active);
+    active.add(stop);
+    try {
+      return await this.#locks.use(
+        String(id),
+        () => operation(() => interrupted || this.#isSuspended(id)),
+        "queue.ai_session",
+      );
+    } finally {
+      active.delete(stop);
+      if (!active.size) this.#active.delete(id);
+    }
+  }
+
+  async redeliverSaved(runId: number, signal: AbortSignal): Promise<boolean> {
+    const initial = this.repository.getRun(runId);
+    if (!initial) return false;
+    return await this.#withSessionLock(initial.session_id, () => {}, async (suspended) => {
+      signal.throwIfAborted();
+      const run = this.repository.getRun(runId);
+      const session = this.repository.getSession(initial.session_id);
+      if (
+        !run || !session || suspended() || !this.config().aiChats.includes(session.chatId) ||
+        run.request_chat_id !== session.chatId || session.model !== run.model ||
+        session.provider !== run.provider ||
+        !["generated", "delivery_failed"].includes(run.status) ||
+        (run.response_text === null && !run.assistant_payload) ||
+        this.repository.db.get<{ id: number }>(SQL.AdminRunIsLatest, session.id)?.id !== runId
+      ) return false;
+      await this.#deliverSavedResult(run, storedResult(run));
+      return true;
+    });
   }
 
   #findSession(message: IncomingAiMessage, routing: SessionRouting): AiSession | undefined {
@@ -440,14 +475,18 @@ export class AiService {
       }
     }
     if (suspended()) return;
+    await this.#deliverSavedResult(run, result);
+  }
+
+  async #deliverSavedResult(run: RunRow, result: AiResult): Promise<void> {
     let display = result.displayText;
     if (!display) {
       display = `模型没有返回任何信息${result.feedback ? `，原因: ${result.feedback}` : ""}`;
     }
     const options: Record<string, unknown> = {
-      reply_parameters: { message_id: incoming.messageId, allow_sending_without_reply: true },
+      reply_parameters: { message_id: run.request_msg_id, allow_sending_without_reply: true },
     };
-    if (this.repository.getSelection(incoming.chatId).showUsage) {
+    if (this.repository.getSelection(run.request_chat_id).showUsage) {
       options.reply_markup = {
         inline_keyboard: [[{ text: "📊 Token 用量", callback_data: "aiusage" }]],
       };
@@ -455,7 +494,7 @@ export class AiService {
     try {
       const response = await latencyStage(
         "ai.delivery",
-        () => this.telegram.sendRichMessage(incoming.chatId, display, options),
+        () => this.telegram.sendRichMessage(run.request_chat_id, display, options),
       );
       latencySyncStage("ai.persist.delivered", () =>
         this.repository.deliverRun(
@@ -470,7 +509,7 @@ export class AiService {
             role: "model",
             messageType: "text",
             text: display,
-            replyToMessageId: incoming.messageId,
+            replyToMessageId: run.request_msg_id,
             media: [],
           },
           result,

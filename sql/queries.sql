@@ -119,3 +119,105 @@ AND NOT EXISTS (
  WHERE failed.session_id=sm.session_id AND failed.request_chat_id=sm.chat_id
  AND failed.request_msg_id=sm.msg_id AND failed.status='model_failed'
 ) ORDER BY sm.position;
+
+-- name: AdminOverview
+SELECT count(*) AS requests, coalesce(sum(input_tokens),0) AS inputTokens,
+       coalesce(sum(output_tokens),0) AS outputTokens, coalesce(sum(cached_input_tokens),0) AS cachedTokens,
+       count(*) FILTER (WHERE status='model_failed') AS modelFailed,
+       count(*) FILTER (WHERE status='delivery_failed') AS deliveryFailed
+FROM ai_runs WHERE requested_at>=? AND requested_at<?;
+
+-- name: AdminRequestTrend
+SELECT date(requested_at+28800,'unixepoch') AS date, count(*) AS requests
+FROM ai_runs WHERE requested_at>=? AND requested_at<? GROUP BY date ORDER BY date;
+
+-- name: AdminGroups
+WITH known(id) AS (
+  SELECT value FROM json_each(?1) UNION SELECT id FROM chat_cfg
+  UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily
+  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts
+), named AS (
+  SELECT id, coalesce((SELECT chat_name FROM ai_sessions s
+    WHERE s.chat_id=known.id AND length(trim(chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),
+    cast(id AS text)) AS name FROM known WHERE (?2 IS NULL OR id=?2)
+)
+SELECT id,name FROM named
+WHERE instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0
+ORDER BY name COLLATE NOCASE,id LIMIT ?4 OFFSET ?5;
+
+-- name: AdminGroupTopics
+SELECT 0 AS topicId UNION SELECT coalesce(topic_id,0) FROM ai_sessions WHERE chat_id=?1
+UNION SELECT topic_id FROM ai_system_prompts WHERE chat_id=?1 ORDER BY topicId;
+
+-- name: AdminStatsDays
+SELECT stat_date AS day,message_count AS messages,photo_count AS photos,video_count AS videos,
+       sticker_count AS stickers,forward_count AS forwards
+FROM chat_stat_daily WHERE chat_id=? AND stat_date BETWEEN ? AND ? ORDER BY stat_date;
+
+-- name: AdminStatsHours
+SELECT cast(bucket/6 AS integer) AS hour,sum(message_count) AS messages
+FROM chat_stat_bucket_daily WHERE chat_id=? AND stat_date BETWEEN ? AND ? GROUP BY hour;
+
+-- name: AdminStatsRanking
+SELECT s.user_id AS userId,coalesce(nullif(trim(u.first_name || ' ' || coalesce(u.last_name,'')),''),
+        nullif(u.username,''),cast(s.user_id AS text)) AS name,sum(s.message_count) AS messages
+FROM chat_stat_user_daily s LEFT JOIN users u ON s.user_id=u.user_id
+WHERE chat_id=? AND stat_date BETWEEN ? AND ? GROUP BY s.user_id
+ORDER BY messages DESC,s.user_id LIMIT 10;
+
+-- name: AdminSessions
+SELECT s.id,s.chat_id AS chatId,s.chat_name AS chatName,coalesce(s.topic_id,0) AS topicId,
+       s.provider,s.model,s.updated_at AS updatedAt,s.status,
+       p.session_id IS NOT NULL AS suspended,p.until_at AS untilAt
+FROM ai_sessions s LEFT JOIN ai_session_suspensions p
+ON p.session_id=s.id AND (p.until_at IS NULL OR p.until_at>?1)
+WHERE (?2 IS NULL OR s.chat_id=?2) AND (?3 IS NULL OR coalesce(s.topic_id,0)=?3)
+  AND (?4 IS NULL OR s.id=?4)
+ORDER BY updatedAt DESC,s.id DESC LIMIT ?5 OFFSET ?6;
+
+-- name: AdminRuns
+SELECT r.id,r.session_id AS sessionId,r.request_chat_id AS chatId,coalesce(s.topic_id,0) AS topicId,
+       r.request_msg_id AS requestMessageId,r.status,r.model,r.provider,
+       r.requested_at AS requestedAt,r.completed_at AS completedAt,
+       r.input_tokens AS inputTokens,r.output_tokens AS outputTokens,r.cached_input_tokens AS cachedTokens,
+       CASE WHEN r.error_code IN ('Error','TypeError','TimeoutError','AbortError','HttpError','GrammyError',
+         'AI_APICallError','AI_RetryError','AI_NoContentGeneratedError','AI_InvalidResponseDataError')
+         THEN r.error_code WHEN r.error_code IS NOT NULL THEN 'Error' END AS errorCode,
+       r.status IN ('generated','delivery_failed') AND r.request_chat_id=s.chat_id
+         AND r.provider=s.provider AND r.model=s.model
+         AND (r.assistant_payload IS NOT NULL OR r.response_text IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM ai_runs newer WHERE newer.session_id=s.id AND newer.id>r.id)
+         AND NOT EXISTS (SELECT 1 FROM ai_session_suspensions p
+           WHERE p.session_id=s.id AND (p.until_at IS NULL OR p.until_at>?1))
+         AND r.request_chat_id IN (SELECT value FROM json_each(?2)) AS recoverable
+FROM ai_runs r JOIN ai_sessions s ON s.id=r.session_id
+WHERE (?3 IS NULL OR r.request_chat_id=?3) AND (?4 IS NULL OR r.session_id=?4)
+  AND (?5 IS NULL OR r.status=?5) AND (?6 IS NULL OR r.requested_at>=?6 AND r.requested_at<?6+86400)
+  AND (?7 IS NULL OR r.id=?7)
+ORDER BY r.id DESC LIMIT ?8 OFFSET ?9;
+
+-- name: AdminRunIsLatest
+SELECT id FROM ai_runs WHERE session_id=? ORDER BY id DESC LIMIT 1;
+
+-- name: AdminUsage
+SELECT CASE ?1 WHEN 'chat' THEN cast(request_chat_id AS text) WHEN 'provider' THEN provider
+         WHEN 'model' THEN model WHEN 'date' THEN date(requested_at+28800,'unixepoch') END AS key,
+       count(*) AS requests,coalesce(sum(input_tokens),0) AS inputTokens,
+       coalesce(sum(output_tokens),0) AS outputTokens,coalesce(sum(cached_input_tokens),0) AS cachedTokens
+FROM ai_runs WHERE requested_at>=?2 AND requested_at<?3 AND (?4 IS NULL OR request_chat_id=?4)
+  AND (?5 IS NULL OR provider=?5) AND (?6 IS NULL OR model=?6)
+GROUP BY key ORDER BY CASE WHEN ?1='date' THEN key END DESC,(inputTokens+outputTokens) DESC,key
+LIMIT ?7 OFFSET ?8;
+
+-- name: AdminDownloads
+SELECT title,uploader,url,audio_only AS audioOnly,resolution,upload_count AS uploadCount
+FROM yt_dl_results WHERE (?1 IS NULL OR audio_only=?1)
+AND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR instr(lower(url),lower(?2))>0)
+ORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;
+
+-- name: AdminGallery
+SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,rate_user_count AS ratingCount
+FROM saved_pics WHERE user_rate BETWEEN ? AND ? ORDER BY user_rate DESC,rand_key DESC LIMIT ? OFFSET ?;
+
+-- name: AdminGalleryFile
+SELECT file_id AS fileId FROM saved_pics WHERE file_uid=?;

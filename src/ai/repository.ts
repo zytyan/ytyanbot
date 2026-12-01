@@ -14,6 +14,8 @@ interface SessionRow {
 }
 
 export interface RunRow {
+  request_chat_id: number;
+  request_msg_id: number;
   id: number;
   session_id: number;
   status:

@@ -28,7 +28,10 @@ function authorized(request: Request, token: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-async function body(request: Request): Promise<Record<string, unknown>> {
+export async function readJsonObject(
+  request: Request,
+  limit = 1_048_576,
+): Promise<Record<string, unknown>> {
   if (!request.body) throw new Error("missing body");
   const reader = request.body.getReader(), parts: Uint8Array[] = [];
   let size = 0;
@@ -37,7 +40,7 @@ async function body(request: Request): Promise<Record<string, unknown>> {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 1_048_576) {
+      if (size > limit) {
         await reader.cancel();
         throw new Error("body too large");
       }
@@ -68,7 +71,7 @@ export function innerHandler(options: {
   backupDurationMs?: number;
   logging: LoggingControl;
 }) {
-  const backupSlot = new Semaphore(1), profileSlot = new Semaphore(1);
+  const profileSlot = new Semaphore(1);
   return async (request: Request): Promise<Response> => {
     if (!authorized(request, options.token)) return new Response("unauthorized", { status: 401 });
     const url = new URL(request.url), method = request.method;
@@ -77,7 +80,7 @@ export function innerHandler(options: {
       if (method === "POST" && ["/mars-counter", "/dio-ban"].includes(url.pathname)) {
         let value: Record<string, unknown>;
         try {
-          value = await body(request);
+          value = await readJsonObject(request);
         } catch {
           return new Response("invalid JSON body", { status: 400 });
         }
@@ -203,18 +206,13 @@ export function innerHandler(options: {
           signal,
           AbortSignal.timeout(includeMedia ? options.backupDurationMs ?? 30 * 60_000 : 30_000),
         ]);
-        return await backupSlot.use(async () => {
-          deadline.throwIfAborted();
-          options.stats.flush();
-          const result = await createBackup(options.db, options.mediaRoot, includeMedia, deadline);
-          return await downloadFile(
-            result.path,
-            result.cleanup,
-            deadline,
-            "application/gzip",
-            "ytyan-backup.tar.gz",
-          );
-        });
+        return await backupDownload(
+          options.db,
+          options.stats,
+          options.mediaRoot,
+          includeMedia,
+          deadline,
+        );
       }
       if (method === "GET" && url.pathname === "/") {
         return new Response(
@@ -227,6 +225,29 @@ export function innerHandler(options: {
       return new Response("request failed", { status: 500 });
     }
   };
+}
+
+const backupSlot = new Semaphore(1);
+
+export function backupDownload(
+  db: MainDatabase,
+  stats: StatsService,
+  mediaRoot: string,
+  includeMedia: boolean,
+  deadline: AbortSignal,
+): Promise<Response> {
+  return backupSlot.use(async () => {
+    deadline.throwIfAborted();
+    stats.flush();
+    const result = await createBackup(db, mediaRoot, includeMedia, deadline);
+    return await downloadFile(
+      result.path,
+      result.cleanup,
+      deadline,
+      "application/gzip",
+      "ytyan-backup.tar.gz",
+    );
+  });
 }
 
 async function downloadFile(

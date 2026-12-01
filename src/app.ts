@@ -2,6 +2,7 @@ import { run, type RunnerHandle } from "@grammyjs/runner";
 import { Bot, Context } from "grammy";
 import { dirname, resolve } from "node:path";
 import type { InlineKeyboardMarkup, InlineQueryResult, Message, PhotoSize } from "grammy/types";
+import { adminHandler } from "./admin/http.ts";
 import { AiRepository } from "./ai/repository.ts";
 import {
   AiService,
@@ -489,6 +490,14 @@ export async function createApplication(
   );
 
   const automaticTools = toolHandlers(bot, db, telegram, configs, currentInteraction);
+
+  bot.command("admin", async (ctx) => {
+    const cfg = configs.value;
+    if (ctx.chat.type !== "private" || ctx.from?.id !== cfg.god || !cfg.adminUrl) return;
+    await ctx.reply("打开管理后台", {
+      reply_markup: { inline_keyboard: [[{ text: "管理后台", web_app: { url: cfg.adminUrl } }]] },
+    });
+  });
 
   bot.command("suspend", async (ctx) => {
     const options = await privateReplyOptions(ctx);
@@ -1098,11 +1107,41 @@ export async function createApplication(
       signal.addEventListener("abort", () => shutdown.abort(signal.reason), { once: true });
       const logging = installLogging(() => configs.value.logLevel);
       let http: Deno.HttpServer | undefined;
+      let admin: Deno.HttpServer | undefined;
       let flushTimer: ReturnType<typeof setInterval> | undefined;
       let dailyTimer: ReturnType<typeof setInterval> | undefined;
       const stopLatencyMonitor = startLatencyMonitor();
       try {
         http = startInnerHttp(db, stats, configs.value.aiMediaPath, shutdown.signal, logging);
+        if (initial.adminUrl && initial.god > 0) {
+          // Only this dedicated listener is routed by the public reverse proxy.
+          admin = Deno.serve(
+            { hostname: "127.0.0.1", port: initial.adminPort ?? 4020, signal: shutdown.signal },
+            adminHandler({
+              db,
+              ai,
+              stats,
+              config: () => configs.value,
+              logging,
+              telegram,
+              signal: shutdown.signal,
+            }),
+          );
+          try {
+            await bot.api.setChatMenuButton({
+              chat_id: initial.god,
+              menu_button: {
+                type: "web_app",
+                text: "管理后台",
+                web_app: { url: initial.adminUrl },
+              },
+            });
+          } catch {
+            logger("runtime").warn(
+              "owner menu unavailable; /admin remains available in private chat",
+            );
+          }
+        }
         albums.cleanup();
         await downloads.checkExecutables();
         await registerCommandMenus(bot.api);
@@ -1154,6 +1193,7 @@ export async function createApplication(
         shutdown.abort();
         await runner?.stop();
         await runner?.task();
+        await admin?.finished;
         await http?.shutdown();
         await http?.finished;
         logging.restore();

@@ -16,3 +16,6 @@ backups/
 *.log
 *.pem
 *.key
+
+src/assets/admin/
+.cloudflare/

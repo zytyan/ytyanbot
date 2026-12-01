@@ -676,6 +676,7 @@ button.adm-button-primary {
   --dock-width: calc(100vw - 1.5rem - 2 * max(var(--safe-left),var(--safe-right)));
   min-height: 100vh;
   min-height: 100dvh;
+  padding-top: var(--safe-top);
   padding-bottom: calc(var(--dock-bottom) + 3.5rem);
 }
 .gallery-screen:has(.gallery-actions) {

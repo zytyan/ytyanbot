@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "antd-mobile/es/components/button";
-import { GalleryRating } from "./gallery-rating.jsx";
+import { GalleryRating, ScoreScale } from "./gallery-rating.jsx";
 import { GalleryPreview } from "./gallery-preview.jsx";
 import Dialog from "antd-mobile/es/components/dialog";
 import Checkbox from "antd-mobile/es/components/checkbox";
 import {
   Archive,
   AudioLines,
+  Ban,
   Check,
   ChevronLeft,
   ImageIcon,
@@ -174,7 +175,10 @@ function Photo({ item, selecting, selected, toggle, busy, openPreview }) {
         type="button"
         className="photo-tile"
         data-id={item.id}
-        style={{ backgroundColor: item.themeColor || undefined }}
+        style={{
+          backgroundColor: item.themeColor || undefined,
+          "--photo-ratio": item.width && item.height ? item.width + "/" + item.height : undefined,
+        }}
         disabled={busy}
         aria-pressed={selecting ? selected : undefined}
         aria-label={selecting
@@ -233,9 +237,6 @@ function Photo({ item, selecting, selected, toggle, busy, openPreview }) {
           : (
             <span
               className="photo-placeholder"
-              style={{
-                aspectRatio: item.width && item.height ? item.width + "/" + item.height : undefined,
-              }}
               aria-label="正在加载图片"
             >
               <ImageIcon size={24} />
@@ -252,13 +253,13 @@ export function Gallery({ onBack }) {
   const state = useData(query("gallery", { ...filter, offset }));
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState(new Set());
-  const [score, setScore] = useState("0");
+  const [score, setScore] = useState(0);
   const action = useAction();
   const [preview, setPreview] = useState(null);
   const [quickItem, setQuickItem] = useState(null);
-  const gestures = useGalleryGestures(selecting, toggle, (id) => {
+  const gestures = useGalleryGestures(selecting, toggle, (id, src) => {
     const item = state.data?.items.find((item) => item.id === id);
-    if (item && !action.busy && !quickItem) setQuickItem(item);
+    if (item && !action.busy && !quickItem) setQuickItem({ item, src });
   });
 
   async function saveRatings(ids, rating) {
@@ -314,7 +315,8 @@ export function Gallery({ onBack }) {
       )}
       {quickItem && (
         <GalleryRating
-          item={quickItem}
+          item={quickItem.item}
+          src={quickItem.src}
           save={saveRatings}
           close={() => setQuickItem(null)}
         />
@@ -370,7 +372,8 @@ export function Gallery({ onBack }) {
           <>
             {selecting && !filtersOpen && (
               <div className="gallery-actions">
-                <div className="actions">
+                <div className="batch-head">
+                  <strong aria-live="polite">已选 {selected.size} 张</strong>
                   <Button
                     size="small"
                     disabled={action.busy || !d.items.length}
@@ -390,23 +393,21 @@ export function Gallery({ onBack }) {
                       ? "取消本页全选"
                       : "全选本页"}
                   </Button>
-                  <span aria-live="polite">已选 {selected.size} 张</span>
                 </div>
-                <div className="actions">
-                  <select
-                    aria-label="批量评分"
-                    value={score}
-                    onChange={(e) => setScore(e.target.value)}
-                  >
-                    {grades.slice(1).map(([v]) => <option key={v} value={v}>{v} 分</option>)}
-                  </select>
+                <ScoreScale
+                  value={score}
+                  choose={setScore}
+                  disabled={action.busy}
+                  label="批量评分"
+                />
+                <div className="batch-footer">
                   <Button
                     size="small"
                     color="primary"
                     disabled={!selected.size || action.busy}
-                    onClick={() => apply(Number(score))}
+                    onClick={() => apply(score)}
                   >
-                    应用评分
+                    <Check size={16} /> 应用评分
                   </Button>
                   <Button
                     size="small"
@@ -415,7 +416,7 @@ export function Gallery({ onBack }) {
                     disabled={!selected.size || action.busy}
                     onClick={() => apply(-1)}
                   >
-                    排除
+                    <Ban size={15} /> 排除
                   </Button>
                 </div>
                 <ErrorLine>{action.error}</ErrorLine>

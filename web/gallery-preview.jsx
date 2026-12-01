@@ -186,6 +186,7 @@ export function GalleryPreview({ initial, filter, onClose, save }) {
       </dialog>
       {rating && (
         <GalleryRating
+          src={slide.src}
           item={slide.page.items[slide.index]}
           close={() => setRating(false)}
           save={async (ids, score) => {

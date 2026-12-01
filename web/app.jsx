@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "antd-mobile/es/global";
 import {
@@ -169,14 +170,51 @@ function App() {
   const [auth, setAuth] = useState(
     tg?.initData ? "" : "请从 Telegram 内的 Bot 私聊菜单打开管理台。",
   );
-  const [depth, setDepth] = useState(0);
+  const [depth, setDepth] = useState(() => history.state?.adminDepth || 0);
   useEffect(() => {
-    function locationChanged() {
-      setRoute(currentRoute());
-      setDepth(history.state?.adminDepth || 0);
-      globalThis.scrollTo(0, 0);
+    let lastHash = location.hash;
+    let lastDepth = history.state?.adminDepth || 0;
+    let lastPage = currentRoute().page;
+    let transition;
+    function locationChanged(event) {
+      const hash = location.hash;
+      if (lastHash === hash) return;
+      const next = currentRoute();
+      const nextDepth = history.state?.adminDepth || 0;
+      const oldTab = tabs.findIndex(([page]) => page === lastPage);
+      const newTab = tabs.findIndex(([page]) => page === next.page);
+      const back = oldTab >= 0 && newTab >= 0
+        ? oldTab > newTab
+        : nextDepth < lastDepth || (nextDepth === lastDepth && newTab >= 0);
+      const gallery = lastPage === "gallery" || next.page === "gallery";
+      lastHash = hash;
+      lastPage = next.page;
+      lastDepth = nextDepth;
+      transition?.skipTransition();
+      const root = document.documentElement;
+      root.dataset.routeDirection = back ? "back" : "forward";
+      function render() {
+        if (hash !== lastHash) return;
+        flushSync(() => {
+          setRoute(next);
+          setDepth(nextDepth);
+        });
+        globalThis.scrollTo(0, 0);
+      }
+      const animate = !event?.hasUAVisualTransition &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (animate && document.startViewTransition) {
+        root.removeAttribute("data-route-fallback");
+        root.toggleAttribute("data-gallery-transition", gallery);
+        transition = document.startViewTransition(render);
+        transition.ready.catch(() => {}); // A newer navigation may skip this transition.
+      } else {
+        root.toggleAttribute("data-route-fallback", animate);
+        render();
+      }
     }
     function authFailed(e) {
+      transition?.skipTransition();
       setAuth(e.detail);
     }
     function nav(e) {
@@ -210,6 +248,7 @@ function App() {
     globalThis.addEventListener("admin-auth-failed", authFailed);
     document.addEventListener("click", nav);
     return () => {
+      transition?.skipTransition();
       globalThis.removeEventListener("hashchange", locationChanged);
       globalThis.removeEventListener("popstate", locationChanged);
       globalThis.removeEventListener("admin-auth-failed", authFailed);
@@ -252,7 +291,11 @@ function App() {
         <span className="owner">
           <ShieldCheck size={15} />所有者
         </span>
-        <nav aria-label="主导航" className="navigation">
+        <nav
+          aria-label="主导航"
+          className="navigation"
+          style={{ "--tab": tabs.findIndex(([page]) => page === tab) }}
+        >
           {tabs.map(([p, label, Icon]) => (
             <a
               key={p}
@@ -266,7 +309,7 @@ function App() {
           ))}
         </nav>
       </header>
-      <main className="content">
+      <main className="content" key={route.page + JSON.stringify(route.params)}>
         {!top && (
           <button
             type="button"
@@ -277,10 +320,7 @@ function App() {
           </button>
         )}
         {View !== Overview && <h1>{title}</h1>}
-        <View
-          key={route.page + JSON.stringify(route.params)}
-          params={route.params}
-        />
+        <View params={route.params} />
       </main>
     </div>
   );

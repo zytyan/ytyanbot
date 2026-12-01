@@ -44,7 +44,7 @@ export function useGalleryGestures(selecting, toggle, rate) {
         touch.timer = setTimeout(() => {
           touch.tap = false;
           skipClick.add(tile);
-          rate(tile.dataset.id);
+          rate(tile.dataset.id, tile.querySelector("img")?.currentSrc);
         }, 500);
       }
       touches.set(e.pointerId, touch);
@@ -74,7 +74,7 @@ export function useGalleryGestures(selecting, toggle, rate) {
       if (!tile) return;
       e.preventDefault();
       if (!touchTiles.has(tile) || !e.nativeEvent.pointerType && e.detail === 0 && !touches.size) {
-        rate(tile.dataset.id);
+        rate(tile.dataset.id, tile.querySelector("img")?.currentSrc);
       }
     },
   };

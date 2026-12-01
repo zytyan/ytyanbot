@@ -54,6 +54,7 @@ export function ScoreScale({ value, disabled, choose, label }) {
 export function GalleryRating({ item, src, save, close }) {
   const dialog = useRef(null);
   const closing = useRef(false);
+  const backdropPress = useRef(false);
   const action = useAction();
   const [pendingScore, setPendingScore] = useState(null);
   useLayoutEffect(() => {
@@ -91,12 +92,26 @@ export function GalleryRating({ item, src, save, close }) {
       }
     });
   }
+  function onBackdrop(e) {
+    if (e.target !== e.currentTarget) return false;
+    const b = e.currentTarget.getBoundingClientRect();
+    return e.clientX < b.left || e.clientX >= b.right || e.clientY < b.top || e.clientY >= b.bottom;
+  }
   const current = pendingScore ?? item.ownerRate;
   return (
     <dialog
       ref={dialog}
       className="gallery-rating"
       aria-label="为这张图片评分"
+      onPointerDownCapture={(e) => {
+        backdropPress.current = e.isPrimary && e.button === 0 && onBackdrop(e);
+      }}
+      onPointerCancel={() => backdropPress.current = false}
+      onClick={(e) => {
+        const outside = backdropPress.current && onBackdrop(e);
+        backdropPress.current = false;
+        if (outside && !action.busy) dismiss();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         if (!action.busy) dismiss();

@@ -73,9 +73,23 @@ export function GalleryPreview({ initial, filter, onClose, save }) {
     }
   }
 
-  function activateAt(clientX) {
-    if (!press.current) return;
+  function clearDrag() {
+    dialog.current.removeAttribute("data-dragging");
+    dialog.current.style.removeProperty("--swipe-x");
+  }
+
+  function finishPress(clientX, clientY) {
+    const start = press.current;
     press.current = null;
+    clearDrag();
+    if (!start) return;
+    const dx = clientX - start.x, dy = clientY - start.y;
+    if (start.dragged || Math.hypot(dx, dy) > 10) {
+      if (start.canSwipe && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        move(dx < 0 ? 1 : -1);
+      }
+      return;
+    }
     const rect = dialog.current.getBoundingClientRect();
     const x = (clientX - rect.left) / rect.width;
     if (x < 1 / 3) move(-1);
@@ -91,7 +105,8 @@ export function GalleryPreview({ initial, filter, onClose, save }) {
       if (e.target.closest("button")) return;
       if (e.cancelable) e.preventDefault();
       if (!e.touches.length && e.changedTouches.length === 1) {
-        activateAt(e.changedTouches[0].clientX);
+        const touch = e.changedTouches[0];
+        finishPress(touch.clientX, touch.clientY);
       }
     }
     modal.addEventListener("touchend", touchEnd, { passive: false, capture: true });
@@ -116,26 +131,44 @@ export function GalleryPreview({ initial, filter, onClose, save }) {
         }}
         onPointerDownCapture={(e) => {
           pointers.add(e.pointerId);
-          press.current = pointers.size === 1 && !e.target.closest("button") && e.button === 0
-            ? { id: e.pointerId, x: e.clientX, y: e.clientY }
-            : null;
+          clearDrag();
+          press.current = null;
+          if (pointers.size !== 1 || e.target.closest("button, nav") || e.button !== 0) return;
+          const image = dialog.current.querySelector(".gallery-preview img");
+          // Measure at contact time so panning a zoomed image stays with ImageViewer.
+          const canSwipe = image?.offsetWidth > 0 &&
+            image.getBoundingClientRect().width <= image.offsetWidth + 1;
+          press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, canSwipe, dragged: false };
         }}
         onPointerMoveCapture={(e) => {
           const p = press.current;
-          if (p && p.id === e.pointerId) {
-            if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) press.current = null;
+          if (!p || p.id !== e.pointerId) return;
+          const dx = e.clientX - p.x, dy = e.clientY - p.y;
+          if (Math.hypot(dx, dy) > 10) p.dragged = true;
+          if (p.canSwipe && p.dragged && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            dialog.current.dataset.dragging = "";
+            dialog.current.style.setProperty(
+              "--swipe-x",
+              Math.max(-80, Math.min(80, dx * .5)) + "px",
+            );
           }
         }}
-        onPointerUpCapture={(e) => pointers.delete(e.pointerId)}
+        onPointerUpCapture={(e) => {
+          pointers.delete(e.pointerId);
+          if (e.pointerType !== "touch" && press.current?.dragged) {
+            finishPress(e.clientX, e.clientY);
+          }
+        }}
         onPointerCancelCapture={(e) => {
           pointers.delete(e.pointerId);
           press.current = null;
+          clearDrag();
         }}
         onClickCapture={(e) => {
           if (e.target.closest("button")) return;
           e.preventDefault();
           e.stopPropagation();
-          if (!pointers.size) activateAt(e.clientX);
+          if (!pointers.size) finishPress(e.clientX, e.clientY);
         }}
       >
         <ImageViewer

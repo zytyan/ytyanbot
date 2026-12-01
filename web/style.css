@@ -809,7 +809,7 @@ body:has(.gallery-viewer[open]) {
 .gallery-viewer .adm-image-viewer-footer {
   display: none;
 }
-.gallery-viewer > button,
+.viewer-rate,
 .viewer-navigation,
 .viewer-error {
   position: absolute;
@@ -834,6 +834,10 @@ body:has(.gallery-viewer[open]) {
   right: calc(var(--safe-right) + .5rem);
 }
 .viewer-close {
+  position: absolute;
+  z-index: 1100;
+  background: transparent;
+  filter: drop-shadow(0 1px 2px #101626);
   top: calc(var(--safe-top) + .4rem);
   right: calc(var(--safe-right) + .4rem);
 }
@@ -1006,8 +1010,15 @@ body:has(.gallery-viewer[open]) {
 }
 .rating-close {
   width: 44px;
-  background: var(--track);
   margin-left: auto;
+}
+.rating-close:focus-visible,
+.viewer-close:focus-visible {
+  outline: none;
+}
+.rating-close:focus-visible svg,
+.viewer-close:focus-visible svg {
+  border-bottom: 2px solid currentColor;
 }
 .score-scale {
   position: relative;
@@ -1327,6 +1338,13 @@ body:has(.gallery-viewer[open]) {
 }
 
 @media (prefers-reduced-motion:no-preference) {
+  .gallery-preview img {
+    transform: translateX(var(--swipe-x,0));
+    transition: transform 145ms ease-out;
+  }
+  .gallery-viewer[data-dragging] .gallery-preview img {
+    transition: none;
+  }
   .navigation::before,
   .score-lens {
     transition: transform 320ms cubic-bezier(.2,.9,.24,1.16),opacity 160ms ease;
@@ -1384,7 +1402,7 @@ body:has(.gallery-viewer[open]) {
   }
 }
 @media (prefers-reduced-transparency:reduce) {
-  .gallery-viewer > button,
+  .viewer-rate,
   .viewer-navigation,
   .viewer-error,
   .photo-scores {

@@ -10,6 +10,8 @@ await build({
   entryPoints: { app: "app.jsx" },
   outdir: out,
   bundle: true,
+  loader: { ".webp": "file" },
+  assetNames: "[name]",
   minify: true,
   jsx: "automatic",
   target: ["es2020", "safari15"],

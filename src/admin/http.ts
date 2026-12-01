@@ -67,9 +67,10 @@ const changes = z.discriminatedUnion("action", [
   z.object({ action: z.literal("backup"), includeMedia: z.boolean() }),
 ]);
 
-const staticAssets = new Map(
+const staticAssets = new Map<string, readonly [string, string]>(
   [
     ["/", ["index.html", "text/html; charset=utf-8"]],
+    ["/chino-cafe.webp", ["chino-cafe.webp", "image/webp"]],
     ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
     ["/app.css", ["app.css", "text/css; charset=utf-8"]],
   ] as const,
@@ -125,7 +126,7 @@ export function adminHandler(options: AdminOptions) {
   }
   return async (request: Request): Promise<Response> => {
     const { pathname, searchParams } = new URL(request.url);
-    const asset = staticAssets.get(pathname as "/" | "/app.js" | "/app.css");
+    const asset = staticAssets.get(pathname);
     const now = Math.floor(Date.now() / 1000);
     const config = options.config();
     const signal = AbortSignal.any([request.signal, options.signal]);

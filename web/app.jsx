@@ -5,32 +5,21 @@ import {
   Activity,
   ArrowDownToLine,
   ArrowUpRight,
-  BotMessageSquare,
+  CalendarDays,
   ChevronLeft,
   Cpu,
   FolderDown,
   Images,
   Layers3,
-  LockKeyhole,
   PanelsTopLeft,
+  Rabbit,
   RefreshCw,
   Send,
   ShieldCheck,
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
-import {
-  Box,
-  Chart,
-  currentRoute,
-  href,
-  LinkRow,
-  Load,
-  number,
-  Subhead,
-  tg,
-  useData,
-} from "./ui.jsx";
+import { Chart, currentRoute, href, Load, number, Subhead, tg, useData } from "./ui.jsx";
 import { Group, Groups, Stats } from "./groups.jsx";
 import { Ai, Run, Runs, Session, Sessions, Usage } from "./ai.jsx";
 import { Downloads, Gallery, Ops } from "./tools.jsx";
@@ -49,7 +38,9 @@ function Overview() {
       {(d) => (
         <>
           <div className="overview-head">
+            <h1>运行概览</h1>
             <span className="date-label">
+              <CalendarDays size={15} />
               {d.date.replaceAll("-", " / ")} · UTC+8
             </span>
             <button
@@ -62,27 +53,14 @@ function Overview() {
             </button>
           </div>
           <div className="hero">
-            <div className="hero-top">
-              <span className="hero-label">
-                <Activity size={18} /> 今日 AI 请求
-              </span>
-              <a
-                href={href("runs", { date: d.date })}
-                aria-label="查看今日请求"
-              >
-                <ArrowUpRight size={22} />
-              </a>
-            </div>
-            <div className="hero-grid">
-              <strong className="hero-number">{number(d.requests)}</strong>
-              <div className="hero-trend">
-                <Chart
-                  items={d.trend}
-                  value={(r) => r.requests}
-                  label="最近每日请求数"
-                />
-              </div>
-            </div>
+            <a
+              className="hero-label"
+              href={href("runs", { date: d.date })}
+              aria-label="查看今日请求"
+            >
+              <Activity size={17} /> 今日 AI 请求 <ArrowUpRight size={15} />
+            </a>
+            <strong className="hero-number">{number(d.requests)}</strong>
             <div className="hero-metrics">
               <div>
                 <small>
@@ -95,6 +73,14 @@ function Overview() {
                   <ArrowUpRight size={14} /> 输出 Token
                 </small>
                 <b>{number(d.outputTokens)}</b>
+              </div>
+              <div className="hero-trend">
+                <small>近 7 天请求</small>
+                <Chart
+                  items={d.trend}
+                  value={(r) => r.requests}
+                  label="最近七天每日请求数"
+                />
               </div>
             </div>
           </div>
@@ -123,17 +109,20 @@ function Overview() {
             ))}
           </div>
           <Subhead>管理工具</Subhead>
-          <Box className="rows">
-            {tools.map(([p, title, note, icon]) => (
-              <LinkRow
-                key={p}
-                title={title}
-                note={note}
-                icon={icon}
-                to={href(p)}
-              />
+          <div className="tool-grid">
+            {tools.map(([p, title, note, Icon]) => (
+              <a className="tool-card" href={href(p)} key={p}>
+                <span className="tile-icon">
+                  <Icon size={21} />
+                </span>
+                <span className="rowtext">
+                  <strong>{title}</strong>
+                  <small>{note}</small>
+                </span>
+                <ArrowUpRight size={16} className="chev" />
+              </a>
             ))}
-          </Box>
+          </div>
         </>
       )}
     </Load>
@@ -162,12 +151,16 @@ const tabs = [["overview", "概览", PanelsTopLeft], [
 function Login({ message }) {
   return (
     <main className="gate">
-      <span className="gate-icon">
-        <LockKeyhole size={30} />
-      </span>
-      <p>智乃 · Bot 管理台</p>
-      <h1>所有者入口</h1>
-      <p className="gate-note">{message}</p>
+      <section className="gate-card">
+        <div className="gate-art" aria-hidden="true" />
+        <div className="gate-copy">
+          <p>
+            <Rabbit size={18} /> 智乃 · Bot 管理台
+          </p>
+          <h1>所有者入口</h1>
+          <p className="gate-note">{message}</p>
+        </div>
+      </section>
     </main>
   );
 }
@@ -209,7 +202,9 @@ function App() {
     tg?.onEvent("themeChanged", theme);
     tg?.ready();
     tg?.expand();
-    if (tg?.isVersionAtLeast?.("8.0") && !tg.isFullscreen) tg.requestFullscreen();
+    if (tg?.isVersionAtLeast?.("8.0") && !tg.isFullscreen) {
+      tg.requestFullscreen();
+    }
     globalThis.addEventListener("hashchange", locationChanged);
     globalThis.addEventListener("popstate", locationChanged);
     globalThis.addEventListener("admin-auth-failed", authFailed);
@@ -248,7 +243,7 @@ function App() {
       <header className="brand">
         <a href={href("overview")}>
           <span className="brand-icon">
-            <BotMessageSquare size={24} />
+            <Rabbit size={25} strokeWidth={1.65} />
           </span>
           <span>
             智乃 <em>/</em> 管理台
@@ -257,20 +252,20 @@ function App() {
         <span className="owner">
           <ShieldCheck size={15} />所有者
         </span>
+        <nav aria-label="主导航" className="navigation">
+          {tabs.map(([p, label, Icon]) => (
+            <a
+              key={p}
+              aria-current={p === tab ? "page" : undefined}
+              className={p === tab ? "selected" : ""}
+              href={href(p)}
+            >
+              <Icon size={20} />
+              <span>{label}</span>
+            </a>
+          ))}
+        </nav>
       </header>
-      <nav aria-label="主导航" className="navigation">
-        {tabs.map(([p, label, Icon]) => (
-          <a
-            key={p}
-            aria-current={p === tab ? "page" : undefined}
-            className={p === tab ? "selected" : ""}
-            href={href(p)}
-          >
-            <Icon size={20} />
-            <span>{label}</span>
-          </a>
-        ))}
-      </nav>
       <main className="content">
         {!top && (
           <button
@@ -281,7 +276,7 @@ function App() {
             <ChevronLeft size={16} /> 返回
           </button>
         )}
-        <h1>{title}</h1>
+        {View !== Overview && <h1>{title}</h1>}
         <View
           key={route.page + JSON.stringify(route.params)}
           params={route.params}

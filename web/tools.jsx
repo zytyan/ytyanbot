@@ -264,6 +264,7 @@ function Photo({ item, selecting, selected, toggle, busy }) {
         <ImageViewer
           image={image}
           visible
+          classNames={{ mask: "gallery-preview" }}
           getContainer={() => document.body}
           onClose={() => setPreview(false)}
           renderFooter={() => (

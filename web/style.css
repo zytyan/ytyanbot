@@ -682,6 +682,23 @@ button.adm-button-primary {
 .gallery-screen:has(.gallery-actions) {
   padding-bottom: calc(var(--dock-bottom) + 10rem);
 }
+.gallery-preview .adm-mask-content {
+  position: absolute;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  display: grid;
+  grid-template-rows: minmax(0,1fr) auto;
+}
+.gallery-preview .adm-image-viewer-content {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.gallery-preview .adm-image-viewer-footer {
+  --adm-safe-area-multiple: 0;
+  position: static;
+  padding: .35rem;
+  text-align: center;
+}
 .gallery-dock,
 .gallery-actions {
   position: fixed;

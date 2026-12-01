@@ -512,6 +512,14 @@ state_version=excluded.state_version,state_json=excluded.state_json,updated_at=e
     });
   }
 
+  getGroupPrompt(chatId: number): string | undefined {
+    return this.db.get<{ prompt: string }>(SQL.GroupPrompt, chatId)?.prompt;
+  }
+
+  getEffectiveSystemPrompt(chatId: number, topicId: number): string | undefined {
+    return this.getSystemPrompt(chatId, topicId) ?? this.getGroupPrompt(chatId);
+  }
+
   getSystemPrompt(chatId: number, topicId: number): string | undefined {
     return this.db.get<{ prompt: string }>(
       "SELECT prompt FROM ai_system_prompts WHERE chat_id=? AND topic_id=?",

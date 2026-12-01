@@ -13,7 +13,7 @@
 [架构分析](docs/architecture-sdk-analysis.md)。普通 `/roll` 已补齐，包含旧 `delme`
 删除按钮兼容和离线测试。
 
-**TS 独立 V8 数据库与一次性离线导入器已实现**：运行时只接受 TS 库，Go canonical V9–V11 通过
+**TS 独立 V9 数据库与一次性离线导入器已实现**：运行时只接受 TS 库，Go canonical V9–V11 通过
 `db-import` 只读导入新目标目录，校验行数据、Token、payload、媒体与外键，并输出报告。
 导入失败不发布目标、不修改源库。AI-first 编排和传统事实注入已实现。AI 媒体使用 Telegram FileUniqueId
 标识，缺失缓存通过 FileId 补下载， 不计算内容哈希；精简存储与旧库离线归档方式见
@@ -45,7 +45,7 @@ src/
   download/    URL/Bilibili 处理、进程执行、缓存和 singleflight
   nsfw/        Cloudflare Clef-flash、图库和用户评分
   stats/       统计缓存、聚合和日报
-  db/          TS V8 schema、只读导入、初始化和严格检查
+  db/          TS V9 schema、只读导入、初始化和严格检查
   telegram/    grammY typed API 与 sendRichMessage 窄适配
   shared/      当前共享类型与有界并发原语（单实现端口计划收拢）
 ```
@@ -143,6 +143,9 @@ React 和 Ant Design Mobile 源码位于 `web/`。源码运行前用 `deno task 
 后台每个 API 都校验 Telegram Mini App 原始 `initData` 的 HMAC、`auth_date` 与当前 `god` 用户
 ID。登录一小时后，重新从 Telegram 私聊打开。后台与 Bot 共用会话暂停、模型设置、
 交付锁与统计缓存，业务查询来自 `sql/queries.sql`。概览与用量按 UTC+8 汇总，群报表按群配置时区汇总。
+
+图库默认按原图比例分栏。可跨页多选并统一评分，选择「排除」会设为 -1；用 -1 分筛选可找回并重新评分。
+图片首次显示后可补齐历史尺寸和主题色。AI 群可在群设置中编辑全群默认提示词与各话题例外。
 
 手动重新交付会重新核对请求状态、会话模型和暂停状态，只允许重新交付本会话最新且已保存结果的请求。
 数据库备份可选择包含媒体，文件通过鉴权连接下载。

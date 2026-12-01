@@ -1,3 +1,4 @@
+import { SQL } from "../db/queries.ts";
 import type { AppConfig } from "../config.ts";
 import type { MainDatabase } from "../db/database.ts";
 import { BoundedCache, KeyedMutex } from "../shared/concurrency.ts";
@@ -95,7 +96,7 @@ export class NsfwService {
 
   collect(photo: NsfwPhoto, result: Detection) {
     if (result.severity >= 2 || result.animeIllustration) {
-      this.savePicture(photo.fileUniqueId, photo.fileId, result.severity);
+      this.savePicture(photo, result.severity);
     }
     return this.getPicture(photo.fileUniqueId);
   }
@@ -187,25 +188,26 @@ export class NsfwService {
     return result;
   }
 
-  savePicture(fileUniqueId: string, fileId: string, severity: number): void {
+  savePicture(photo: NsfwPhoto, severity: number): void {
     if (severity < -1 || severity > 7) throw new RangeError("invalid picture severity");
     for (let attempt = 0; attempt < 3; attempt++) {
       const randomKey = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
       try {
         this.db.run(
-          `INSERT INTO saved_pics(file_uid,file_id,bot_rate,rand_key) VALUES(?,?,?,?)
-ON CONFLICT(file_uid) DO UPDATE SET file_id=excluded.file_id,bot_rate=excluded.bot_rate`,
-          fileUniqueId,
-          fileId,
+          SQL.SaveGalleryPicture,
+          photo.fileUniqueId,
+          photo.fileId,
           severity,
           randomKey,
+          photo.width,
+          photo.height,
         );
         return;
       } catch (error) {
         if (!String(error).includes("UNIQUE")) throw error;
       }
     }
-    throw new Error(`failed to insert picture after random key retries: ${fileUniqueId}`);
+    throw new Error(`failed to insert picture after random key retries: ${photo.fileUniqueId}`);
   }
 
   rate(fileUniqueId: string, userId: number, rating: number): RatingResult {
@@ -280,12 +282,11 @@ ON CONFLICT(file_uid) DO UPDATE SET file_id=excluded.file_id,bot_rate=excluded.b
     }
     const pivot = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
     const row = this.db.get<{ file_uid: string; file_id: string }>(
-      `SELECT file_uid,file_id FROM saved_pics WHERE user_rate=? AND rand_key>?
-ORDER BY rand_key LIMIT 1`,
+      SQL.RandomPictureFromPivot,
       rate,
       pivot,
     ) ?? this.db.get<{ file_uid: string; file_id: string }>(
-      "SELECT file_uid,file_id FROM saved_pics WHERE user_rate=? ORDER BY rand_key LIMIT 1",
+      SQL.FirstPictureForRate,
       rate,
     );
     return row ? { fileId: row.file_id, fileUniqueId: row.file_uid } : undefined;

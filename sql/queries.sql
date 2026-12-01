@@ -216,8 +216,37 @@ AND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR in
 ORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;
 
 -- name: AdminGallery
-SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,rate_user_count AS ratingCount
-FROM saved_pics WHERE user_rate BETWEEN ? AND ? ORDER BY user_rate DESC,rand_key DESC LIMIT ? OFFSET ?;
+SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,rate_user_count AS ratingCount,
+       width,height,theme_color AS themeColor
+FROM saved_pics WHERE gallery_rate BETWEEN ? AND ? ORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;
 
 -- name: AdminGalleryFile
 SELECT file_id AS fileId FROM saved_pics WHERE file_uid=?;
+
+-- name: AdminRatePictures
+UPDATE saved_pics SET owner_rate=? WHERE file_uid IN (SELECT value FROM json_each(?)) RETURNING file_uid;
+
+-- name: RandomPictureFromPivot
+SELECT file_uid,file_id FROM saved_pics WHERE gallery_rate=? AND rand_key>? ORDER BY rand_key LIMIT 1;
+
+-- name: FirstPictureForRate
+SELECT file_uid,file_id FROM saved_pics WHERE gallery_rate=? ORDER BY rand_key LIMIT 1;
+
+-- name: GroupPrompt
+SELECT prompt FROM ai_group_prompts WHERE chat_id=?;
+
+-- name: SetGroupPrompt
+INSERT INTO ai_group_prompts(chat_id,prompt,updated_at) VALUES(?,?,?)
+ON CONFLICT(chat_id) DO UPDATE SET prompt=excluded.prompt,updated_at=excluded.updated_at;
+
+-- name: ResetGroupPrompt
+DELETE FROM ai_group_prompts WHERE chat_id=?;
+
+-- name: SaveGalleryPicture
+INSERT INTO saved_pics(file_uid,file_id,bot_rate,rand_key,width,height) VALUES(?,?,?,?,?,?)
+ON CONFLICT(file_uid) DO UPDATE SET file_id=excluded.file_id,bot_rate=excluded.bot_rate,
+  width=excluded.width,height=excluded.height;
+
+-- name: FillGalleryMetadata
+UPDATE saved_pics SET width=coalesce(width,?1),height=coalesce(height,?2),theme_color=coalesce(theme_color,?3)
+WHERE file_uid=?4 AND (width IS NULL OR height IS NULL OR (theme_color IS NULL AND ?3 IS NOT NULL));

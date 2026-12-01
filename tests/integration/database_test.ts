@@ -6,7 +6,7 @@ import { temporaryDatabase } from "./helpers.ts";
 Deno.test("TS-owned database contains exact migrations and required objects", async () => {
   const temporary = await temporaryDatabase();
   try {
-    assertEquals(temporary.db.validate().version, 8);
+    assertEquals(temporary.db.validate().version, 9);
     assertEquals(
       temporary.db.all<{ version: number; checksum: string }>(
         "SELECT version,checksum FROM ts_schema_versions ORDER BY version",
@@ -92,7 +92,7 @@ Deno.test("v2 upgrade adds indexed request lookup without rewriting history and 
     temp.db.run("UPDATE ts_schema_versions SET checksum=? WHERE version=1", MIGRATIONS[0].checksum);
     temp.db.upgrade({ offlineArchive: true });
     temp.db.upgrade(); // Re-running an accepted upgrade is harmless.
-    assertEquals(temp.db.validate().version, 8);
+    assertEquals(temp.db.validate().version, 9);
     assertEquals(
       temp.db.get(
         "SELECT chat_id,topic_id,group_id,msg_id,file_id,file_unique_id,byte_size,photo_only FROM album_files",
@@ -196,5 +196,38 @@ Deno.test("startup skips data scans while full validation still detects foreign 
     assertEquals(temp.db.validate().integrity, "ok");
   } finally {
     await temp.close();
+  }
+});
+
+Deno.test("v8 gallery upgrade preserves votes and rebuilds missing random-pool buckets", () => {
+  const db = new MainDatabase(":memory:");
+  try {
+    db.initialize(8);
+    db.run("INSERT INTO saved_pics(file_uid,file_id,bot_rate,rand_key) VALUES('p','file',0,1)");
+    db.run("INSERT INTO saved_pics_rating(file_uid,user_id,rating) VALUES('p',12,4)");
+    db.upgrade();
+    db.upgrade();
+    assertEquals(db.validate().version, 9);
+    assertEquals(
+      db.get(
+        "SELECT bot_rate,user_rate,gallery_rate,owner_rate,width,height,theme_color,rate_user_count FROM saved_pics",
+      ),
+      {
+        bot_rate: 0,
+        user_rate: 4,
+        gallery_rate: 4,
+        owner_rate: null,
+        width: null,
+        height: null,
+        theme_color: null,
+        rate_user_count: 1,
+      },
+    );
+    assertEquals(db.all("SELECT rate,count FROM pic_rate_counter WHERE count>0"), [{
+      rate: 4,
+      count: 1,
+    }]);
+  } finally {
+    db.close();
   }
 });

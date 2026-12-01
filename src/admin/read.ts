@@ -54,6 +54,10 @@ interface DownloadEntry {
 }
 
 interface GalleryEntry {
+  width: number | null;
+  height: number | null;
+  themeColor: string | null;
+  galleryRate: number;
   id: string;
   userRate: number;
   botRate: number;
@@ -296,7 +300,7 @@ export function adminRead(
       return page(rows.map((row) => ({ ...row, audioOnly: row.audioOnly === 1 })), limit);
     }
     case "gallery": {
-      const min = integer(params, "min", -1, 7) ?? -1, max = integer(params, "max", -1, 7) ?? 7;
+      const min = integer(params, "min", -1, 7) ?? 0, max = integer(params, "max", -1, 7) ?? 7;
       if (min > max) throw new RangeError("min");
       return page(db.all<GalleryEntry>(SQL.AdminGallery, min, max, limit + 1, offset), limit);
     }

@@ -1,3 +1,4 @@
+import { NsfwService } from "../../src/nsfw/service.ts";
 import { assertEquals, assertFalse } from "@std/assert";
 import { createHmac } from "node:crypto";
 import { adminHandler } from "../../src/admin/http.ts";
@@ -119,6 +120,57 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
     assertEquals(repo.isSessionSuspended(s.id, Math.floor(Date.now() / 1000)), true);
     assertEquals((await call("suspension", { sessionId: s.id, duration: "off" })).status, 200);
     assertFalse(repo.isSessionSuspended(s.id, 1));
+    const groupPrompt = { scope: "group", chatId: -100, prompt: "全群规则" };
+    assertEquals((await call("prompt", groupPrompt, 124)).status, 403);
+    assertEquals((await call("prompt", { ...groupPrompt, chatId: -200 })).status, 409);
+    assertEquals((await call("prompt", groupPrompt)).status, 200);
+    assertEquals(repo.getEffectiveSystemPrompt(-100, 123), "全群规则");
+    assertEquals((await (await call("group?chatId=-100&topicId=8")).json()).prompt, "全群规则");
+    assertEquals(
+      (await call("prompt", { chatId: -100, topicId: 8, prompt: "话题规则" })).status,
+      200,
+    );
+    assertEquals(repo.getEffectiveSystemPrompt(-100, 8), "话题规则");
+    assertEquals(repo.getEffectiveSystemPrompt(-100, 0), "全群规则");
+    assertEquals((await call("prompt", { ...groupPrompt, prompt: null })).status, 200);
+    assertEquals(repo.getEffectiveSystemPrompt(-100, 8), "话题规则");
+    assertEquals(repo.getEffectiveSystemPrompt(-100, 0), undefined);
+
+    db.run(
+      "INSERT INTO saved_pics(file_uid,file_id,bot_rate,rand_key) VALUES('p','p-id',2,1),('q','q-id',0,2)",
+    );
+    db.run("INSERT INTO saved_pics_rating(file_uid,user_id,rating) VALUES('p',7,4)");
+    const rate = { ids: ["p", "q"], rating: -1 };
+    assertEquals((await call("gallery-rating", rate, 124)).status, 403);
+    assertEquals((await call("gallery-rating", { ...rate, ids: ["p", "gone"] })).status, 409);
+    assertEquals((await (await call("gallery")).json()).items.length, 2);
+    assertEquals((await call("gallery-rating", { ...rate, rating: 8 })).status, 400);
+    assertEquals((await call("gallery-rating", rate)).status, 200);
+    db.run("UPDATE saved_pics_rating SET rating=6 WHERE file_uid='p'");
+    assertEquals((await (await call("gallery")).json()).items.length, 0);
+    assertEquals((await (await call("gallery?min=-1&max=-1")).json()).items.length, 2);
+    const nsfw = new NsfwService(db, tg, () => config, () => {});
+    assertEquals(nsfw.randomPicture(0, 7), undefined);
+    nsfw.savePicture({ fileUniqueId: "p", fileId: "refreshed", width: 320, height: 640 }, 2);
+    assertEquals(nsfw.randomPicture(0, 7), undefined);
+    assertEquals((await call("gallery-rating", { ids: ["p", "p"], rating: 5 })).status, 200);
+    assertEquals(nsfw.randomPicture(5, 5), { fileId: "refreshed", fileUniqueId: "p" });
+    const metadata = { id: "p", width: 123, height: 234, themeColor: "#ab4521" };
+    assertEquals((await call("gallery-metadata", metadata, 124)).status, 403);
+    assertEquals((await call("gallery-metadata", metadata)).status, 200);
+    assertEquals(
+      (await call("gallery-metadata", { ...metadata, themeColor: "#ffffff" })).status,
+      200,
+    );
+    const item = (await (await call("gallery")).json()).items[0];
+    assertEquals([
+      item.width,
+      item.height,
+      item.themeColor,
+      item.userRate,
+      item.galleryRate,
+      item.ratingCount,
+    ], [320, 640, "#ab4521", 6, 5, 1]);
     assertEquals((await call("redeliver", { runId: 999 })).status, 409);
     assertEquals((await call("log-level", { name: "ai", level: 4 })).status, 200);
     assertEquals(level, 4);

@@ -206,7 +206,16 @@ Deno.test("owner library reports filter cache media and keep Telegram file recov
     });
     assertEquals(view("downloads", "type=video"), { items: [], hasMore: false });
     assertEquals(view("gallery", "min=2&max=3"), {
-      items: [{ id: "pic", botRate: 4, userRate: 3, ratingCount: 1 }],
+      items: [{
+        id: "pic",
+        botRate: 4,
+        userRate: 3,
+        galleryRate: 3,
+        ratingCount: 1,
+        width: null,
+        height: null,
+        themeColor: null,
+      }],
       hasMore: false,
     });
     assertEquals(view("gallery", "min=4"), { items: [], hasMore: false });

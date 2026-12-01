@@ -564,12 +564,12 @@ export async function createApplication(
     repository.resetSystemPrompt(ctx.chat.id, topicId(ctx.message));
     await replyPrivately(
       ctx,
-      "已恢复当前话题的默认提示词（影响该话题所有成员）。",
+      "已恢复当前话题继承的提示词（影响该话题所有成员）。",
       replyOptions(ctx.message),
     );
   });
   bot.command("get_sysprompt", async (ctx) => {
-    const prompt = repository.getSystemPrompt(ctx.chat.id, topicId(ctx.message)) ??
+    const prompt = repository.getEffectiveSystemPrompt(ctx.chat.id, topicId(ctx.message)) ??
       DEFAULT_SYSTEM_PROMPT;
     await replyPrivately(ctx, prompt, replyOptions(ctx.message));
   });

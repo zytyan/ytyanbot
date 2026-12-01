@@ -387,7 +387,7 @@ export class AiService {
           : undefined;
         if (suspended()) return;
         const promptTemplate =
-          this.repository.getSystemPrompt(incoming.chatId, incoming.topicId ?? 0) ??
+          this.repository.getEffectiveSystemPrompt(incoming.chatId, incoming.topicId ?? 0) ??
             DEFAULT_SYSTEM_PROMPT;
         traceMeasurements({
           history_messages: window.length,

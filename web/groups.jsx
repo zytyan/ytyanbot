@@ -125,24 +125,35 @@ export function ModelForm({ group, session, topicId = 0, reload }) {
     </>
   );
 }
-function PromptForm({ group, topicId, reload }) {
-  const [prompt, setPrompt] = useState(group.prompt || "");
+function PromptForm({ group, topicId, scope, reload }) {
+  const groupScope = scope === "group";
+  const current = groupScope ? group.groupPrompt : group.prompt;
+  const custom = groupScope ? group.groupCustom : group.topicCustom;
+  const [prompt, setPrompt] = useState(current);
   const action = useAction();
   async function save(value) {
     if (
       !await Dialog.confirm({
         title: value === null ? "恢复默认提示词" : "保存提示词",
-        content: "将影响 " + (group.name || group.id) + " 的话题 " + topicId +
-          "。",
+        content: groupScope
+          ? "应用于本群所有继承群默认设置的话题。"
+          : "应用于当前话题 " + topicId + "。",
         confirmText: "确认",
         cancelText: "取消",
       })
     ) return;
-    await api("prompt", { body: { chatId: group.id, topicId, prompt: value } });
+    await api("prompt", { body: { chatId: group.id, topicId, scope, prompt: value } });
     reload();
   }
   return (
     <>
+      <p className="scope">
+        {custom
+          ? "正在使用自定义提示词"
+          : groupScope || !group.groupCustom
+          ? "正在使用内置提示词"
+          : "正在继承群默认提示词"}
+      </p>
       <Field label="系统提示词">
         <textarea
           rows={6}
@@ -153,13 +164,13 @@ function PromptForm({ group, topicId, reload }) {
       <div className="actions">
         <Button
           color="primary"
-          disabled={action.busy || !prompt.trim() || prompt === group.prompt}
+          disabled={action.busy || !prompt.trim() || prompt === current}
           onClick={() => action.run(() => save(prompt))}
         >
           保存提示词
         </Button>
         <Button
-          disabled={action.busy}
+          disabled={action.busy || !custom}
           onClick={() => action.run(() => save(null))}
         >
           恢复默认
@@ -175,6 +186,7 @@ export function Group({ params }) {
   const state = useData(query("group", { chatId, topicId }));
   const action = useAction();
   const [topic, setTopic] = useState(String(topicId));
+  const [scope, setScope] = useState(params.topicId === undefined ? "group" : "topic");
   return (
     <Load state={state}>
       {(g) => (
@@ -224,46 +236,61 @@ export function Group({ params }) {
           <Box>
             <ModelForm group={g} topicId={topicId} reload={state.reload} />
           </Box>
-          <Subhead>话题提示词</Subhead>
-          <Box>
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (/^\d+$/.test(topic)) {
-                  location.hash = href("group", {
-                    chatId,
-                    topicId: topic,
-                  });
-                }
-              }}
-            >
-              <Field label="话题 ID（0 为默认话题）">
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  value={topic}
-                  list="topics"
-                  onChange={(e) => setTopic(e.target.value)}
+          {g.aiEnabled && (
+            <>
+              <Subhead>AI 系统提示词</Subhead>
+              <Box>
+                <Field label="生效范围">
+                  <select value={scope} onChange={(e) => setScope(e.target.value)}>
+                    <option value="group">全群默认</option>
+                    <option value="topic">单个话题</option>
+                  </select>
+                </Field>
+                {scope === "topic" && (
+                  <>
+                    <form
+                      className="inline-form"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (/^\d+$/.test(topic)) {
+                          location.hash = href("group", {
+                            chatId,
+                            topicId: topic,
+                          });
+                        }
+                      }}
+                    >
+                      <Field label="话题 ID（0 为默认话题）">
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          required
+                          value={topic}
+                          list="topics"
+                          onChange={(e) => setTopic(e.target.value)}
+                        />
+                        <datalist id="topics">
+                          {g.topics.map((t) => <option key={t} value={t} />)}
+                        </datalist>
+                      </Field>
+                      <Button type="submit" disabled={Number(topic) === topicId}>
+                        读取
+                      </Button>
+                    </form>
+                    <div className="scope">当前编辑 · 话题 {topicId}</div>
+                  </>
+                )}
+                <PromptForm
+                  scope={scope}
+                  key={scope + topicId}
+                  group={g}
+                  topicId={topicId}
+                  reload={state.reload}
                 />
-                <datalist id="topics">
-                  {g.topics.map((t) => <option key={t} value={t} />)}
-                </datalist>
-              </Field>
-              <Button type="submit" disabled={Number(topic) === topicId}>
-                读取
-              </Button>
-            </form>
-            <div className="scope">当前编辑 · 话题 {topicId}</div>
-            <PromptForm
-              key={topicId}
-              group={g}
-              topicId={topicId}
-              reload={state.reload}
-            />
-          </Box>
+              </Box>
+            </>
+          )}
         </>
       )}
     </Load>

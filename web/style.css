@@ -213,8 +213,7 @@ small {
   font-variant-numeric: tabular-nums;
 }
 .icon-btn,
-.back,
-.preview-button {
+.back {
   border: 0;
   color: var(--accent);
   background: transparent;
@@ -327,8 +326,7 @@ small {
   overflow-wrap: anywhere;
 }
 .failure-grid,
-.filters,
-.photo-grid {
+.filters {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   gap: .7rem;
@@ -638,20 +636,12 @@ button.adm-button-primary {
   overflow-wrap: anywhere;
   font-size: .75rem;
 }
-.preview-button,
 .download-link {
   padding: .6rem 0;
   min-height: 42px;
   font-size: .9rem;
   color: var(--accent);
   font-weight: 650;
-}
-.preview-image {
-  display: block;
-  width: 100%;
-  max-height: 22rem;
-  object-fit: contain;
-  border-radius: 10px;
 }
 .media-row small.inline {
   display: inline;
@@ -668,11 +658,98 @@ button.adm-button-primary {
 .logger .error {
   width: 100%;
 }
-.photo-grid .box {
-  margin: 0;
-}
 .photo-grid {
-  grid-template-columns: 1fr;
+  column-count: 2;
+  column-gap: .7rem;
+}
+.photo-card {
+  display: inline-block;
+  vertical-align: top;
+  break-inside: avoid;
+  width: 100%;
+  margin: 0 0 .7rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.photo-tile {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--tint);
+  color: var(--muted);
+  cursor: zoom-in;
+}
+.photo-tile:focus-visible {
+  outline-offset: -3px;
+}
+.photo-tile img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.photo-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  aspect-ratio: 4 / 3;
+  font-size: .9rem;
+}
+.photo-tile {
+  position: relative;
+}
+.photo-card.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.photo-tile[aria-pressed] {
+  cursor: pointer;
+}
+.photo-mark {
+  position: absolute;
+  z-index: 1;
+  top: .45rem;
+  right: .45rem;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  background: #16352e73;
+}
+.is-selected .photo-mark {
+  background: #176455;
+}
+.gallery-actions {
+  position: sticky;
+  top: var(--tg-content-safe-area-inset-top,0px);
+  z-index: 2;
+  background: var(--bg);
+  padding: .55rem 0;
+  margin-bottom: .4rem;
+}
+.gallery-actions .actions {
+  margin: 0;
+  align-items: center;
+}
+.gallery-actions .actions + .actions {
+  margin-top: .45rem;
+}
+.gallery-actions select {
+  width: auto;
+}
+.photo-card figcaption {
+  display: grid;
+  gap: .15rem;
+  padding: .6rem .7rem;
+}
+.photo-card strong {
+  font-size: .9rem;
 }
 .gate {
   margin: 0 auto;
@@ -749,7 +826,7 @@ button.adm-button-primary {
     height: 3.5rem;
   }
   .photo-grid {
-    grid-template-columns: 1fr 1fr;
+    column-count: 3;
   }
   .filters {
     grid-template-columns: repeat(auto-fit,minmax(150px,1fr));

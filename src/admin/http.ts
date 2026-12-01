@@ -1,3 +1,4 @@
+import { SQL } from "../db/queries.ts";
 import { z } from "zod";
 import { type AiService, DEFAULT_SYSTEM_PROMPT } from "../ai/service.ts";
 import { MODEL_OPTIONS } from "../ai/types.ts";
@@ -39,11 +40,24 @@ const changes = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("prompt"),
+    scope: z.enum(["group", "topic"]).default("topic"),
     chatId: chat,
     topicId: topic,
     prompt: z.string().trim().min(1).nullable(),
   }),
   z.object({ action: z.literal("suspension"), sessionId: session, duration: z.string() }),
+  z.object({
+    action: z.literal("gallery-metadata"),
+    id: z.string().min(1),
+    width: int.positive(),
+    height: int.positive(),
+    themeColor: z.string().regex(/^#[0-9a-f]{6}$/).nullable(),
+  }),
+  z.object({
+    action: z.literal("gallery-rating"),
+    ids: z.array(z.string().min(1)).nonempty(),
+    rating: int.min(-1).max(7),
+  }),
   z.object({ action: z.literal("redeliver"), runId: session }),
   z.object({
     action: z.literal("log-level"),
@@ -83,6 +97,8 @@ function models(config: AppConfig) {
       i
   ).filter((option) => option !== undefined);
 }
+
+class MissingPicture extends Error {}
 
 interface AdminOptions {
   db: MainDatabase;
@@ -142,12 +158,19 @@ export function adminHandler(options: AdminOptions) {
           ) return error(400, "群或话题 ID 无效");
           const found = groupIdentity(db, config, Number(id));
           if (!found) return error(404, "群组不存在");
+          const aiEnabled = config.aiChats.includes(found.id);
+          const groupPrompt = repo.getGroupPrompt(found.id);
+          const topicPrompt = repo.getSystemPrompt(found.id, Number(topicText));
           return json({
             ...found,
+            aiEnabled,
+            groupPrompt: groupPrompt ?? DEFAULT_SYSTEM_PROMPT,
+            groupCustom: groupPrompt !== undefined,
+            topicCustom: topicPrompt !== undefined,
             config: stats.config(found.id),
             selection: repo.getSelection(found.id),
             models: models(config),
-            prompt: repo.getSystemPrompt(found.id, Number(topicText)) ?? DEFAULT_SYSTEM_PROMPT,
+            prompt: topicPrompt ?? groupPrompt ?? DEFAULT_SYSTEM_PROMPT,
             topics: groupTopics(db, found.id),
           });
         }
@@ -202,7 +225,13 @@ export function adminHandler(options: AdminOptions) {
           break;
         }
         case "prompt":
-          if (change.prompt === null) repo.resetSystemPrompt(change.chatId, change.topicId);
+          if (!options.config().aiChats.includes(change.chatId)) {
+            return error(409, "该群尚未启用 AI");
+          }
+          if (change.scope === "group") {
+            if (change.prompt === null) db.run(SQL.ResetGroupPrompt, change.chatId);
+            else db.run(SQL.SetGroupPrompt, change.chatId, change.prompt, now);
+          } else if (change.prompt === null) repo.resetSystemPrompt(change.chatId, change.topicId);
           else repo.setSystemPrompt(change.chatId, change.topicId, change.prompt, now);
           break;
         case "suspension": {
@@ -217,6 +246,31 @@ export function adminHandler(options: AdminOptions) {
             typeof duration === "number" ? now + duration : duration,
           );
           break;
+        }
+        case "gallery-metadata":
+          db.run(
+            SQL.FillGalleryMetadata,
+            change.width,
+            change.height,
+            change.themeColor,
+            change.id,
+          );
+          break;
+        case "gallery-rating": {
+          const ids = [...new Set(change.ids)];
+          // Check the affected set before committing so stale selections cannot partially apply.
+          try {
+            db.transaction(() => {
+              const updated = db.all(SQL.AdminRatePictures, change.rating, JSON.stringify(ids));
+              if (updated.length !== ids.length) throw new MissingPicture();
+            });
+          } catch (err) {
+            if (err instanceof MissingPicture) {
+              return error(409, "部分选图已不存在，未修改评分，请刷新");
+            }
+            throw err;
+          }
+          return json({ updated: ids.length });
         }
         case "redeliver":
           if (!await ai.redeliverSaved(change.runId, signal)) {

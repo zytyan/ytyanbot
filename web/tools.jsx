@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "antd-mobile/es/components/button";
+import ImageViewer from "antd-mobile/es/components/image-viewer";
+import Dialog from "antd-mobile/es/components/dialog";
 import Checkbox from "antd-mobile/es/components/checkbox";
-import { Archive, AudioLines, ImageIcon, Video } from "lucide-react";
+import { Archive, AudioLines, Check, ImageIcon, RotateCw, Video } from "lucide-react";
 import {
   api,
   Box,
@@ -71,73 +73,206 @@ export function Downloads() {
     </>
   );
 }
-function Photo({ item }) {
-  const [preview, setPreview] = useState(false),
-    [image, setImage] = useState(""),
-    [error, setError] = useState("");
+function sampleColor(image) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 12;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, 12, 12);
+  const pixels = ctx.getImageData(0, 0, 12, 12).data;
+  const bins = new Map();
+  let dominant;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 128) continue;
+    const [r, g, b] = pixels.subarray(i, i + 3);
+    const key = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5);
+    const bin = bins.get(key) ?? { count: 0, r: 0, g: 0, b: 0 };
+    bins.set(key, bin);
+    bin.count++;
+    bin.r += r;
+    bin.g += g;
+    bin.b += b;
+    if (!dominant || bin.count > dominant.count) dominant = bin;
+  }
+  return dominant
+    ? "#" +
+      [dominant.r, dominant.g, dominant.b].map((v) =>
+        Math.round(v / dominant.count).toString(16).padStart(2, "0")
+      ).join("")
+    : null;
+}
+async function fillMetadata(item, image) {
+  if (item.width && item.height && item.themeColor) return;
+  const width = image.naturalWidth, height = image.naturalHeight;
+  if (!width || !height) return;
+  let themeColor = item.themeColor;
+  try {
+    themeColor ??= sampleColor(image);
+  } catch { /* Dimensions still help layout. */ }
+  if (item.width && item.height && !themeColor) return;
+  await api("gallery-metadata", { body: { id: item.id, width, height, themeColor } });
+}
+function Photo({ item, selecting, selected, toggle, busy }) {
+  const card = useRef(null);
+  const [image, setImage] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [preview, setPreview] = useState(false);
   useEffect(() => {
-    if (!preview) return;
     const ctl = new AbortController();
     let local;
-    api(query("image", { id: item.id }), { binary: true, signal: ctl.signal })
-      .then((blob) => {
+    async function load() {
+      try {
+        const blob = await api(query("image", { id: item.id }), {
+          binary: true,
+          signal: ctl.signal,
+        });
         if (!ctl.signal.aborted) {
           local = URL.createObjectURL(blob);
           setImage(local);
         }
-      }).catch((e) => {
-        if (!ctl.signal.aborted) setError(e.message);
-      });
+      } catch {
+        if (!ctl.signal.aborted) setFailed(true);
+      }
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      load();
+    }, { rootMargin: "180px" });
+    observer.observe(card.current);
     return () => {
+      observer.disconnect();
       ctl.abort();
       if (local) URL.revokeObjectURL(local);
     };
-  }, [preview, item.id]);
+  }, [item.id, attempt]);
+
+  const rating = item.galleryRate === -1 ? "已排除" : "图库评分 " + item.galleryRate + " / 7";
   return (
-    <Box>
-      <div className="media-row">
-        <span className="tile-icon">
-          <ImageIcon size={21} />
-        </span>
-        <div>
-          <strong>
-            {item.ratingCount ? "用户评分 " + item.userRate + " / 7" : "暂无用户评分"}
-          </strong>
-          <small>
-            机器评分 {item.botRate} · {number(item.ratingCount)} 人评分
-          </small>
-        </div>
-      </div>
+    <figure ref={card} className={"photo-card" + (selected ? " is-selected" : "")}>
       <button
         type="button"
-        className="preview-button"
+        className="photo-tile"
+        style={{ backgroundColor: item.themeColor || undefined }}
+        disabled={busy || (!selecting && !image && !failed)}
+        aria-pressed={selecting ? selected : undefined}
+        aria-label={selecting
+          ? (selected ? "取消选中，" : "选择图片，") + rating
+          : failed
+          ? "重新加载图片"
+          : "查看大图，" + rating}
         onClick={() => {
-          setImage("");
-          setError("");
-          setPreview(!preview);
+          if (selecting) {
+            toggle();
+            return;
+          }
+          if (failed) {
+            setFailed(false);
+            setImage("");
+            setAttempt(attempt + 1);
+          } else setPreview(true);
         }}
       >
-        {preview ? "收起预览" : "查看图片"}
+        {selecting && (
+          <span className="photo-mark" aria-hidden="true">{selected && <Check size={16} />}</span>
+        )}
+        {failed
+          ? (
+            <span className="photo-placeholder">
+              <RotateCw size={20} />重新加载
+            </span>
+          )
+          : image
+          ? (
+            <img
+              src={image}
+              alt="图库图片"
+              decoding="async"
+              onLoad={(e) => {
+                fillMetadata(item, e.currentTarget).catch(() => {});
+              }}
+              onError={() => setFailed(true)}
+            />
+          )
+          : (
+            <span
+              className="photo-placeholder"
+              style={{
+                aspectRatio: item.width && item.height ? item.width + "/" + item.height : undefined,
+              }}
+              aria-label="正在加载图片"
+            >
+              <ImageIcon size={24} />
+            </span>
+          )}
       </button>
-      {preview && (error ? <ErrorLine>{error}</ErrorLine> : image
-        ? (
-          <img
-            className="preview-image"
-            alt={"图库图片，用户评分 " + item.userRate}
-            src={image}
-          />
-        )
-        : <div className="loading">正在读取图片…</div>)}
-    </Box>
+      <figcaption>
+        <strong>{rating}</strong>
+        <small>
+          机器 {item.botRate} · {item.ratingCount
+            ? "用户 " + item.userRate + "（" + number(item.ratingCount) + " 人）"
+            : "暂无用户评分"}
+        </small>
+      </figcaption>
+      {preview && (
+        <ImageViewer
+          image={image}
+          visible
+          getContainer={() => document.body}
+          onClose={() => setPreview(false)}
+          renderFooter={() => (
+            <Button
+              size="small"
+              onClick={() => setPreview(false)}
+            >
+              关闭预览
+            </Button>
+          )}
+        />
+      )}
+    </figure>
   );
 }
 export function Gallery() {
-  const [filter, setFilter] = useState({ min: "-1", max: "7" });
+  const [filter, setFilter] = useState({ min: "0", max: "7" });
   const [offset, setOffset] = useState(0);
   const state = useData(query("gallery", { ...filter, offset }));
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(new Set());
+  const [score, setScore] = useState("0");
+  const action = useAction();
+  function toggle(id) {
+    setSelected((old) => {
+      const next = new Set(old);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function apply(rating) {
+    const ids = [...selected];
+    action.run(async () => {
+      if (
+        !await Dialog.confirm({
+          title: rating === -1 ? "排除选中的图片？" : "应用批量评分？",
+          content: rating === -1
+            ? ids.length + " 张图片将设为 -1 分，并移出默认图库与随机取图。"
+            : ids.length + " 张图片的图库评分将设为 " + rating + " 分。",
+          cancelText: "取消",
+          confirmText: "确认",
+        })
+      ) return;
+      await api("gallery-rating", { body: { ids, rating } });
+      setSelected(new Set());
+      setSelecting(false);
+      setOffset(0);
+      state.reload();
+    });
+  }
   const grades = Array.from(
     { length: 9 },
-    (_, i) => [String(i - 1), i === 0 ? "未评分" : String(i - 1)],
+    (_, i) => [String(i - 1), i === 0 ? "已排除（-1）" : String(i - 1)],
   );
   return (
     <>
@@ -150,6 +285,7 @@ export function Gallery() {
           grades,
         ]]}
         onChange={(f) => {
+          setSelected(new Set());
           setFilter(f);
           setOffset(0);
         }}
@@ -157,10 +293,86 @@ export function Gallery() {
       <Load state={state}>
         {(d) => (
           <>
+            <div className="gallery-actions">
+              <div className="actions">
+                <Button
+                  size="small"
+                  disabled={action.busy}
+                  onClick={() => {
+                    setSelecting(!selecting);
+                    setSelected(new Set());
+                  }}
+                >
+                  {selecting ? "退出多选" : "多选"}
+                </Button>
+                {selecting && (
+                  <>
+                    <Button
+                      size="small"
+                      disabled={action.busy || !d.items.length}
+                      onClick={() => {
+                        const all = d.items.every((i) => selected.has(i.id));
+                        setSelected((old) => {
+                          const next = new Set(old);
+                          for (const item of d.items) {
+                            if (all) next.delete(item.id);
+                            else next.add(item.id);
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      {d.items.length && d.items.every((i) => selected.has(i.id))
+                        ? "取消本页全选"
+                        : "全选本页"}
+                    </Button>
+                    <span aria-live="polite">已选 {selected.size} 张</span>
+                  </>
+                )}
+              </div>
+              {selecting && (
+                <div className="actions">
+                  <select
+                    aria-label="批量评分"
+                    value={score}
+                    onChange={(e) => setScore(e.target.value)}
+                  >
+                    {grades.slice(1).map(([v]) => <option key={v} value={v}>{v} 分</option>)}
+                  </select>
+                  <Button
+                    size="small"
+                    color="primary"
+                    disabled={!selected.size || action.busy}
+                    onClick={() => apply(Number(score))}
+                  >
+                    应用评分
+                  </Button>
+                  <Button
+                    size="small"
+                    color="danger"
+                    fill="outline"
+                    disabled={!selected.size || action.busy}
+                    onClick={() => apply(-1)}
+                  >
+                    排除
+                  </Button>
+                </div>
+              )}
+              <ErrorLine>{action.error}</ErrorLine>
+            </div>
             {d.items.length
               ? (
                 <div className="photo-grid">
-                  {d.items.map((item) => <Photo key={item.id} item={item} />)}
+                  {d.items.map((item) => (
+                    <Photo
+                      key={item.id}
+                      item={item}
+                      selecting={selecting}
+                      selected={selected.has(item.id)}
+                      toggle={() => toggle(item.id)}
+                      busy={action.busy}
+                    />
+                  ))}
                 </div>
               )
               : <Empty />}

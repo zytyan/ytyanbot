@@ -14,6 +14,8 @@ import {
   MODEL_GEMINI_38_FLASH,
   MODEL_GEMINI_ARGON,
   MODEL_GEMINI_FLASH,
+  MODEL_GEMINI_HYDROGEN,
+  MODEL_GEMINI_NEON,
 } from "./types.ts";
 import {
   type ApiMode,
@@ -24,7 +26,7 @@ import {
   SDK_PAYLOAD_FORMAT,
 } from "./messages.ts";
 import { normalizeDeepseekSearchErrors } from "./deepseek_response.ts";
-import { explicitCache } from "./google_cache.ts";
+import { explicitCache, supportsExplicitGeminiCache } from "./google_cache.ts";
 import { systemClock } from "../shared/types.ts";
 import { latencyStage, latencySyncStage, traceMeasurements, traceTags } from "../shared/latency.ts";
 
@@ -69,6 +71,14 @@ export function createAiGenerator(
       ? settings.cliproxyapiKey
       : settings.geminiKey;
     if (!key) throw new Error(`${request.provider} API Key 未配置`);
+    const thinkingLevel = request.model === MODEL_GEMINI_ARGON ||
+        (request.provider === "cliproxyapi" && request.model === MODEL_CPA_GEMINI_NEON)
+      ? "medium"
+      : request.model === MODEL_GEMINI_FLASH ||
+          (request.provider === "gemini" &&
+            (request.model === MODEL_GEMINI_NEON || request.model === MODEL_GEMINI_HYDROGEN))
+      ? "low"
+      : undefined;
     const last = request.messages.at(-1);
     if (
       (request.provider === "deepseek" ||
@@ -200,23 +210,13 @@ export function createAiGenerator(
                 store: true,
                 previousInteractionId,
                 thinkingSummaries: "auto",
-                ...(request.model === MODEL_GEMINI_ARGON
-                  ? { thinkingLevel: "medium" }
-                  : request.model === MODEL_GEMINI_FLASH
-                  ? { thinkingLevel: "low" }
-                  : {}),
+                thinkingLevel,
               }
               : {
                 cachedContent: state.geminiCacheName,
                 thinkingConfig: {
                   includeThoughts: true,
-                  ...(request.model === MODEL_GEMINI_ARGON ||
-                      (request.provider === "cliproxyapi" &&
-                        request.model === MODEL_CPA_GEMINI_NEON)
-                    ? { thinkingLevel: "medium" }
-                    : request.model === MODEL_GEMINI_FLASH
-                    ? { thinkingLevel: "low" }
-                    : {}),
+                  thinkingLevel,
                 },
               },
           },
@@ -379,7 +379,7 @@ export function createAiGenerator(
         (savedPayload(message) as { mode?: string }).mode === "interactions")
     );
     if (
-      request.explicitCache && request.model !== MODEL_GEMINI_ARGON &&
+      request.explicitCache && supportsExplicitGeminiCache(request.model) &&
       !interactionHistory
     ) {
       return await call("generateContent");

@@ -3,6 +3,8 @@ export const MODEL_CPA_GEMINI_ARGON = "gemini-4-argon-high";
 export const MODEL_CPA_GEMINI_NEON = "gemini-4-neon-xhigh";
 export const MODEL_GEMINI_ARGON = "gemini-4-argon";
 export const MODEL_GEMINI_CARBON = "gemini-4-carbon";
+export const MODEL_GEMINI_NEON = "gemini-4-neon";
+export const MODEL_GEMINI_HYDROGEN = "gemini-4-hydrogen";
 export const MODEL_GEMINI_FLASH = "gemini-3-flash-preview";
 export const MODEL_SONNET_46 = "claude-sonnet-4-6";
 export const MODEL_OPUS_55 = "claude-opus-5-5-high";
@@ -150,6 +152,8 @@ export const MODEL_OPTIONS = Object.freeze([
     label: "Gemini 4 Neon Medium（CPA）",
     provider: "cliproxyapi" as const,
   },
+  { model: MODEL_GEMINI_NEON, label: "Gemini 4 Neon", provider: "gemini" as const },
+  { model: MODEL_GEMINI_HYDROGEN, label: "Gemini 4 Hydrogen", provider: "gemini" as const },
 ]);
 
 export function supportsImages(provider: AiProviderName, model: string): boolean {

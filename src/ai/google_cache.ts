@@ -1,8 +1,13 @@
-import { MODEL_GEMINI_ARGON } from "./types.ts";
+import { MODEL_GEMINI_ARGON, MODEL_GEMINI_HYDROGEN, MODEL_GEMINI_NEON } from "./types.ts";
 import type { AiRequest, ProviderState } from "./types.ts";
 import { cacheContent } from "./messages.ts";
 
 const baseURL = "https://generativelanguage.googleapis.com/v1beta";
+
+export function supportsExplicitGeminiCache(model: string): boolean {
+  return model !== MODEL_GEMINI_ARGON && model !== MODEL_GEMINI_NEON &&
+    model !== MODEL_GEMINI_HYDROGEN;
+}
 
 /** Only cache lifecycle endpoints lack a generateText equivalent. No background API calls. */
 export async function explicitCache(
@@ -12,7 +17,7 @@ export async function explicitCache(
 ): Promise<{ state: ProviderState; tailStart: number } | undefined> {
   if (
     !request.explicitCache || request.provider !== "gemini" || request.historyRebuildLossy ||
-    request.model === MODEL_GEMINI_ARGON
+    !supportsExplicitGeminiCache(request.model)
   ) {
     return undefined;
   }

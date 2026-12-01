@@ -718,6 +718,58 @@ Deno.test("Carbon menu selects official Gemini and preserves two-turn native rep
   assertEquals(first.usage.outputTokens, 5);
 });
 
+for (
+  const [index, model, label] of [
+    [15, "gemini-4-neon", "Gemini 4 Neon"],
+    [16, "gemini-4-hydrogen", "Gemini 4 Hydrogen"],
+  ] as const
+) {
+  Deno.test(`${label} uses official Interactions and skips explicit caching`, async () => {
+    const option = parseModelCallback(`aimodel3:9:${index}`)!.option;
+    assertEquals(option, { model, label, provider: "gemini" });
+    const mock = intercepted((call) => {
+      assertEquals(call.url, "https://generativelanguage.googleapis.com/v1beta/interactions");
+      assertEquals(call.headers.get("x-goog-api-key"), "mock-gemini");
+      assertEquals(call.body.model, model);
+      assertEquals(
+        (call.body.generation_config as { thinking_level?: string }).thinking_level,
+        "low",
+      );
+      return json(interactionResponse());
+    });
+    const history = [user(), user({ messageId: 2, role: "model", text: "old answer" })];
+    const prompt = user({ messageId: 3 });
+    const options = { ...option, explicitCache: true };
+    const first = await mock.generate(request([...history, prompt], options));
+    const reply = { ...assistant(first), messageId: 4 };
+    await mock.generate(request([...history, prompt, reply, user({ messageId: 5 })], {
+      ...options,
+      state: first.state,
+    }));
+    assertEquals(mock.calls.length, 2);
+    assertEquals(mock.calls[1]!.body.previous_interaction_id, "interaction-2");
+    assertEquals((mock.calls[1]!.body.input as unknown[]).length, 1);
+    assertEquals(first.usage.cachedInputTokens, 5);
+  });
+
+  Deno.test(`${label} uses low thinking on native compatibility fallback`, async () => {
+    const mock = intercepted((_call, attempt) =>
+      attempt === 1
+        ? json({ error: { message: "unsupported endpoint" } }, 404)
+        : json(nativeResponse())
+    );
+    await mock.generate(request([user()], { model, explicitCache: true }));
+    assertEquals(mock.calls.length, 2);
+    const fallback = mock.calls[1]!;
+    assert(fallback.url.endsWith(`/models/${model}:generateContent`));
+    assertEquals(
+      (fallback.body.generationConfig as { thinkingConfig: { thinkingLevel?: string } })
+        .thinkingConfig.thinkingLevel,
+      "low",
+    );
+  });
+}
+
 Deno.test("Argon is appended to model choices and uses medium Interactions despite explicit cache settings", async () => {
   const index = MODEL_OPTIONS.findIndex((option) => option?.model === "gemini-4-argon");
   assertEquals(index, 6);

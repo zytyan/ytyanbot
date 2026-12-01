@@ -69,8 +69,13 @@ export YTYAN_CONFIG_FILE=/opt/tgbots/ytyanbot/run/test-config.yaml
 `DEEPSEEK_API_KEY` 覆盖。Bot token、Telegram API URL、数据库和媒体路径改变后必须重启；
 白名单、provider key、NSFW 和日志配置可热重载，无效配置保留旧快照。
 
-模型选择同时保存 provider/model；Gemini 3.1 Flash-Lite 和 Sub2API 入口已移除。CLIProxyAPI 提供
-`Claude Sonnet 4.6（CPA）`（`claude-sonnet-4-6`）、
+模型选择同时保存 provider/model；Gemini 3.1 Flash-Lite 和 Sub2API 入口已移除。
+
+`/model` 中的 `Gemini 4 Neon`（`gemini-4-neon`）和 `Gemini 4 Hydrogen`（`gemini-4-hydrogen`） 使用
+`GEMINI_API_KEY` 或 `gemini-key` 直连 Google 官方 Gemini API。两者优先走 Interactions， 使用 `low`
+思考等级和 Google 隐式缓存。
+
+CLIProxyAPI 提供 `Claude Sonnet 4.6（CPA）`（`claude-sonnet-4-6`）、
 `Claude Opus 5.5（CPA）`（`claude-opus-5-5-high`）、
 `Gemini 3.8 Flash（CPA）`（`gemini-3.8-flash-high`）、
 `Gemini 4 Hydrogen XHigh（CPA）`（`gemini-4-hydrogen-xhigh`）、

@@ -420,11 +420,9 @@ export function Stats({ params }) {
               <Box className="rows">
                 {d.ranking.length
                   ? d.ranking.map((r, i) => (
-                    <div key={r.userId} className="setting">
-                      <span>
-                        <b className="rank">{i + 1}</b>
-                        {r.name || r.userId}
-                      </span>
+                    <div key={r.userId} className="setting ranking-row">
+                      <b className="rank">{i + 1}</b>
+                      <bdi>{r.name || r.userId}</bdi>
                       <strong>{number(r.messages)}</strong>
                     </div>
                   ))

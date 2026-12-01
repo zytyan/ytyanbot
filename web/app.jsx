@@ -209,6 +209,7 @@ function App() {
     tg?.onEvent("themeChanged", theme);
     tg?.ready();
     tg?.expand();
+    if (tg?.isVersionAtLeast?.("8.0") && !tg.isFullscreen) tg.requestFullscreen();
     globalThis.addEventListener("hashchange", locationChanged);
     globalThis.addEventListener("popstate", locationChanged);
     globalThis.addEventListener("admin-auth-failed", authFailed);
@@ -233,6 +234,15 @@ function App() {
     return () => tg.BackButton.offClick(back);
   }, [depth, tab, top, auth]);
   if (auth) return <Login message={auth} />;
+  if (route.page === "gallery") {
+    return (
+      <main className="gallery-screen" aria-label={title}>
+        <Gallery
+          onBack={() => depth ? history.back() : location.replace(href(tab))}
+        />
+      </main>
+    );
+  }
   return (
     <div className="layout">
       <header className="brand">

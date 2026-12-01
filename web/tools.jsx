@@ -3,7 +3,17 @@ import Button from "antd-mobile/es/components/button";
 import ImageViewer from "antd-mobile/es/components/image-viewer";
 import Dialog from "antd-mobile/es/components/dialog";
 import Checkbox from "antd-mobile/es/components/checkbox";
-import { Archive, AudioLines, Check, ImageIcon, RotateCw, Video } from "lucide-react";
+import {
+  Archive,
+  AudioLines,
+  Check,
+  ChevronLeft,
+  ImageIcon,
+  ListChecks,
+  RotateCw,
+  SlidersHorizontal,
+  Video,
+} from "lucide-react";
 import {
   api,
   Box,
@@ -110,7 +120,9 @@ async function fillMetadata(item, image) {
     themeColor ??= sampleColor(image);
   } catch { /* Dimensions still help layout. */ }
   if (item.width && item.height && !themeColor) return;
-  await api("gallery-metadata", { body: { id: item.id, width, height, themeColor } });
+  await api("gallery-metadata", {
+    body: { id: item.id, width, height, themeColor },
+  });
 }
 function Photo({ item, selecting, selected, toggle, busy }) {
   const card = useRef(null);
@@ -149,10 +161,14 @@ function Photo({ item, selecting, selected, toggle, busy }) {
   }, [item.id, attempt]);
 
   const human = item.ownerRate ?? (item.ratingCount ? item.userRate : null);
-  const rating = "Bot " + item.botRate + (human === null ? "" : "，人类 " + human) +
+  const rating = "Bot " + item.botRate +
+    (human === null ? "" : "，人类 " + human) +
     (item.galleryRate === -1 ? "，已排除" : "");
   return (
-    <figure ref={card} className={"photo-card" + (selected ? " is-selected" : "")}>
+    <figure
+      ref={card}
+      className={"photo-card" + (selected ? " is-selected" : "")}
+    >
       <button
         type="button"
         className="photo-tile"
@@ -179,13 +195,17 @@ function Photo({ item, selecting, selected, toggle, busy }) {
         <span className="photo-scores" aria-hidden="true">
           <span>Bot {item.botRate}</span>
           {human !== null && (
-            <span title={item.ownerRate !== null ? "所有者评分" : item.ratingCount + " 人评分"}>
+            <span
+              title={item.ownerRate !== null ? "所有者评分" : item.ratingCount + " 人评分"}
+            >
               人类 {human}
             </span>
           )}
         </span>
         {selecting && (
-          <span className="photo-mark" aria-hidden="true">{selected && <Check size={16} />}</span>
+          <span className="photo-mark" aria-hidden="true">
+            {selected && <Check size={16} />}
+          </span>
         )}
         {failed
           ? (
@@ -236,7 +256,8 @@ function Photo({ item, selecting, selected, toggle, busy }) {
     </figure>
   );
 }
-export function Gallery() {
+export function Gallery({ onBack }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [filter, setFilter] = useState({ min: "0", max: "7" });
   const [offset, setOffset] = useState(0);
   const state = useData(query("gallery", { ...filter, offset }));
@@ -278,61 +299,79 @@ export function Gallery() {
   );
   return (
     <>
-      <Filters
-        initial={filter}
-        fields={[["min", "最低评分", "", grades], [
-          "max",
-          "最高评分",
-          "",
-          grades,
-        ]]}
-        onChange={(f) => {
-          setSelected(new Set());
-          setFilter(f);
-          setOffset(0);
-        }}
-      />
+      <div className="gallery-dock">
+        {filtersOpen && (
+          <Filters
+            initial={filter}
+            fields={[["min", "最低评分", "", grades], [
+              "max",
+              "最高评分",
+              "",
+              grades,
+            ]]}
+            onChange={(f) => {
+              setSelected(new Set());
+              setFilter(f);
+              setOffset(0);
+              setFiltersOpen(false);
+              globalThis.scrollTo(0, 0);
+            }}
+          />
+        )}
+        <div className="gallery-shortcuts">
+          <button type="button" aria-label="返回" onClick={onBack}>
+            <ChevronLeft size={19} />
+          </button>
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            disabled={action.busy}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal size={16} />筛选
+          </button>
+          <button
+            type="button"
+            aria-pressed={selecting}
+            disabled={action.busy}
+            onClick={() => {
+              setFiltersOpen(false);
+              setSelecting(!selecting);
+              setSelected(new Set());
+            }}
+          >
+            <ListChecks size={17} />
+            {selecting ? "退出多选" : "多选"}
+          </button>
+        </div>
+      </div>
       <Load state={state}>
         {(d) => (
           <>
-            <div className="gallery-actions">
-              <div className="actions">
-                <Button
-                  size="small"
-                  disabled={action.busy}
-                  onClick={() => {
-                    setSelecting(!selecting);
-                    setSelected(new Set());
-                  }}
-                >
-                  {selecting ? "退出多选" : "多选"}
-                </Button>
-                {selecting && (
-                  <>
-                    <Button
-                      size="small"
-                      disabled={action.busy || !d.items.length}
-                      onClick={() => {
-                        const all = d.items.every((i) => selected.has(i.id));
-                        setSelected((old) => {
-                          const next = new Set(old);
-                          for (const item of d.items) {
-                            if (all) next.delete(item.id);
-                            else next.add(item.id);
-                          }
-                          return next;
-                        });
-                      }}
-                    >
-                      {d.items.length && d.items.every((i) => selected.has(i.id))
-                        ? "取消本页全选"
-                        : "全选本页"}
-                    </Button>
-                    <span aria-live="polite">已选 {selected.size} 张</span>
-                  </>
-                )}
-              </div>
-              {selecting && (
+            {selecting && !filtersOpen && (
+              <div className="gallery-actions">
+                <div className="actions">
+                  <Button
+                    size="small"
+                    disabled={action.busy || !d.items.length}
+                    onClick={() => {
+                      const all = d.items.every((i) => selected.has(i.id));
+                      setSelected((old) => {
+                        const next = new Set(old);
+                        for (const item of d.items) {
+                          if (all) next.delete(item.id);
+                          else next.add(item.id);
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    {d.items.length && d.items.every((i) => selected.has(i.id))
+                      ? "取消本页全选"
+                      : "全选本页"}
+                  </Button>
+                  <span aria-live="polite">已选 {selected.size} 张</span>
+                </div>
                 <div className="actions">
                   <select
                     aria-label="批量评分"
@@ -359,9 +398,9 @@ export function Gallery() {
                     排除
                   </Button>
                 </div>
-              )}
-              <ErrorLine>{action.error}</ErrorLine>
-            </div>
+                <ErrorLine>{action.error}</ErrorLine>
+              </div>
+            )}
             {d.items.length
               ? (
                 <div className="photo-grid">
@@ -378,7 +417,14 @@ export function Gallery() {
                 </div>
               )
               : <Empty />}
-            <PageButtons offset={offset} data={d} update={setOffset} />
+            <PageButtons
+              offset={offset}
+              data={d}
+              update={(value) => {
+                setOffset(value);
+                globalThis.scrollTo(0, 0);
+              }}
+            />
           </>
         )}
       </Load>

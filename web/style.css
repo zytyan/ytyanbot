@@ -1,4 +1,8 @@
 :root {
+  --safe-top: calc(max(env(safe-area-inset-top),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px));
+  --safe-bottom: calc(max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));
+  --safe-left: calc(max(env(safe-area-inset-left),var(--tg-safe-area-inset-left,0px)) + var(--tg-content-safe-area-inset-left,0px));
+  --safe-right: calc(max(env(safe-area-inset-right),var(--tg-safe-area-inset-right,0px)) + var(--tg-content-safe-area-inset-right,0px));
   --bg: #f3f5f1;
   --surface: #fff;
   --tint: #eaf0e8;
@@ -100,6 +104,7 @@ small {
   font-size: .82rem;
 }
 .layout {
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
   max-width: 1200px;
   margin: 0 auto;
 }
@@ -107,9 +112,7 @@ small {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: calc(1rem +
-    max(env(safe-area-inset-top),var(--tg-content-safe-area-inset-top,0px)))
-    1.2rem .85rem;
+  padding: 1rem 1.2rem .85rem;
 }
 .brand a {
   display: flex;
@@ -144,8 +147,7 @@ small {
 .content {
   max-width: 800px;
   margin: 0 auto;
-  padding: 1.3rem 1.2rem calc(6rem +
-    max(env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px)));
+  padding: 1.3rem 1.2rem calc(6rem + var(--safe-bottom));
   min-width: 0;
 }
 .navigation {
@@ -158,8 +160,8 @@ small {
   justify-content: space-around;
   background: var(--surface);
   border-top: 1px solid var(--line);
-  padding: .48rem .8rem calc(.48rem +
-    max(env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px)));
+  padding: .48rem calc(.8rem + var(--safe-right)) calc(.48rem + var(--safe-bottom)) calc(.8rem +
+    var(--safe-left));
 }
 .navigation a {
   min-width: 4rem;
@@ -627,9 +629,19 @@ button.adm-button-primary {
   font-weight: 450;
   letter-spacing: normal;
 }
+.ranking-row {
+  display: grid;
+  grid-template-columns: 2ch minmax(0,1fr) max-content;
+  align-items: baseline;
+}
+.ranking-row bdi {
+  overflow-wrap: anywhere;
+}
+.ranking-row strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .rank {
-  display: inline-block;
-  min-width: 1.8rem;
   color: var(--accent);
 }
 .source-url {
@@ -658,18 +670,88 @@ button.adm-button-primary {
 .logger .error {
   width: 100%;
 }
+.gallery-screen {
+  --gallery-gap: 2px;
+  --dock-bottom: calc(.6rem + var(--safe-bottom));
+  --dock-width: calc(100vw - 1.5rem - 2 * max(var(--safe-left),var(--safe-right)));
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: calc(var(--dock-bottom) + 3.5rem);
+}
+.gallery-screen:has(.gallery-actions) {
+  padding-bottom: calc(var(--dock-bottom) + 10rem);
+}
+.gallery-dock,
+.gallery-actions {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: var(--dock-width);
+}
+.gallery-dock {
+  bottom: var(--dock-bottom);
+  display: grid;
+  justify-items: center;
+  gap: .45rem;
+  pointer-events: none;
+}
+.gallery-dock > * {
+  pointer-events: auto;
+}
+.gallery-shortcuts {
+  display: flex;
+  padding: 2px 4px;
+  border-radius: 28px;
+  background: #172321ed;
+  color: white;
+  box-shadow: 0 2px 12px #0003;
+}
+.gallery-shortcuts button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 24px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 .65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+.gallery-shortcuts button[aria-pressed="true"],
+.gallery-shortcuts button[aria-expanded="true"] {
+  background: #ffffff28;
+}
+.gallery-dock .filterbox,
+.gallery-actions {
+  box-shadow: 0 4px 20px #0003;
+  width: min(21rem,var(--dock-width));
+  background: var(--surface);
+  border-radius: 16px;
+}
+.gallery-dock .filterbox {
+  margin: 0;
+  max-width: var(--dock-width);
+  max-height: 65dvh;
+  overflow: auto;
+}
+.gallery-dock .filters {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
 .photo-grid {
-  column-count: 2;
-  column-gap: .7rem;
+  columns: 2;
+  column-gap: var(--gallery-gap);
+  background: var(--line);
 }
 .photo-card {
-  display: inline-block;
-  vertical-align: top;
+  display: block;
   break-inside: avoid;
   width: 100%;
-  margin: 0 0 .7rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  margin: 0 0 var(--gallery-gap);
   overflow: hidden;
   background: var(--surface);
 }
@@ -726,12 +808,8 @@ button.adm-button-primary {
   background: #176455;
 }
 .gallery-actions {
-  position: sticky;
-  top: var(--tg-content-safe-area-inset-top,0px);
-  z-index: 2;
-  background: var(--bg);
-  padding: .55rem 0;
-  margin-bottom: .4rem;
+  bottom: calc(var(--dock-bottom) + 54px);
+  padding: .65rem .8rem;
 }
 .gallery-actions .actions {
   margin: 0;
@@ -811,7 +889,8 @@ button.adm-button-primary {
   align-items: flex-start;
   justify-content: center;
   flex-direction: column;
-  padding: 2rem;
+  padding: calc(2rem + var(--safe-top)) calc(2rem + var(--safe-right)) calc(2rem +
+    var(--safe-bottom)) calc(2rem + var(--safe-left));
 }
 .gate-icon {
   width: 4rem;
@@ -835,7 +914,7 @@ button.adm-button-primary {
     display: grid;
     grid-template-columns: 200px minmax(0,1fr);
     gap: 0 2.5rem;
-    padding: 0 2rem;
+    padding: var(--safe-top) calc(2rem + var(--safe-right)) 0 calc(2rem + var(--safe-left));
   }
   .brand {
     grid-column: 1/-1;
@@ -845,7 +924,7 @@ button.adm-button-primary {
   .navigation {
     align-self: start;
     position: sticky;
-    top: 1rem;
+    top: calc(1rem + var(--safe-top));
     display: flex;
     flex-direction: column;
     grid-column: 1;
@@ -866,7 +945,7 @@ button.adm-button-primary {
   .content {
     grid-column: 2;
     width: 100%;
-    padding: 2rem 0 4rem;
+    padding: 2rem 0 calc(4rem + var(--safe-bottom));
   }
   .hero {
     padding: 1.6rem 1.8rem;
@@ -878,7 +957,7 @@ button.adm-button-primary {
     height: 3.5rem;
   }
   .photo-grid {
-    column-count: 3;
+    columns: 15rem auto;
   }
   .filters {
     grid-template-columns: repeat(auto-fit,minmax(150px,1fr));

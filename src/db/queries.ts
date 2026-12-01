@@ -64,7 +64,18 @@ export const SQL = {
   "AdminRequestTrend":
     "SELECT date(requested_at+28800,'unixepoch') AS date, count(*) AS requests\nFROM ai_runs WHERE requested_at>=? AND requested_at<? GROUP BY date ORDER BY date;",
   "AdminGroups":
-    "WITH known(id) AS (\n  SELECT value FROM json_each(?1) UNION SELECT id FROM chat_cfg\n  UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily\n  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts\n), named AS (\n  SELECT id, coalesce((SELECT chat_name FROM ai_sessions s\n    WHERE s.chat_id=known.id AND length(trim(chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),\n    cast(id AS text)) AS name FROM known WHERE (?2 IS NULL OR id=?2)\n)\nSELECT id,name FROM named\nWHERE instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0\nORDER BY name COLLATE NOCASE,id LIMIT ?4 OFFSET ?5;",
+    "WITH known(id) AS (\n  SELECT value FROM json_each(?1) UNION SELECT chat_id FROM group_directory\n  UNION SELECT id FROM chat_cfg UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily\n  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts UNION SELECT chat_id FROM ai_group_prompts\n), named AS (\n  SELECT k.id, coalesce(nullif(g.title,''),(SELECT s.chat_name FROM ai_sessions s\n    WHERE s.chat_id=k.id AND length(trim(s.chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),\n    cast(k.id AS text)) AS name, g.avatar_unique_id IS NOT NULL AS hasAvatar,\n    k.id IN (SELECT value FROM json_each(?6)) AS aiEnabled,\n    coalesce(d.message_count,0) AS yesterdayMessages\n  FROM known k LEFT JOIN group_directory g ON g.chat_id=k.id\n  LEFT JOIN chat_cfg cfg ON cfg.id=k.id\n  LEFT JOIN chat_stat_daily d ON d.chat_id=k.id AND d.stat_date=cast((?7+coalesce(cfg.timezone,28800))/86400 AS integer)-1\n  WHERE (k.id=?2 OR (?2 IS NULL AND k.id<0 AND coalesce(g.is_group,1)=1))\n)\nSELECT * FROM named WHERE (instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0)\nAND (?8=0 OR aiEnabled=1)\nORDER BY yesterdayMessages DESC,name COLLATE NOCASE,id LIMIT ?4 OFFSET ?5;",
+  "EnrollConfiguredGroups":
+    "INSERT OR IGNORE INTO group_directory(chat_id) SELECT value FROM json_each(?) WHERE value<0;",
+  "ObserveGroup":
+    "INSERT INTO group_directory(chat_id,title,avatar_file_id,avatar_unique_id) VALUES(?1,?2,?3,?4)\nON CONFLICT(chat_id) DO UPDATE SET title=coalesce(excluded.title,group_directory.title),is_group=1,\n  avatar_file_id=CASE WHEN ?5 THEN excluded.avatar_file_id ELSE group_directory.avatar_file_id END,\n  avatar_unique_id=CASE WHEN ?5 THEN excluded.avatar_unique_id ELSE group_directory.avatar_unique_id END\nWHERE title IS NOT excluded.title OR is_group=0 OR (?5 AND avatar_file_id IS NOT excluded.avatar_file_id);",
+  "DueGroupProfile":
+    "SELECT chat_id,title,avatar_file_id FROM group_directory WHERE is_group=1 AND next_check<=?1\nORDER BY next_check,(chat_id IN (SELECT value FROM json_each(?2))) DESC,chat_id LIMIT 1;",
+  "StoreGroupProfile":
+    "UPDATE group_directory SET title=?1,avatar_file_id=?2,avatar_unique_id=?3,next_check=?4,is_group=?5\nWHERE chat_id=?6 AND title IS ?7 AND avatar_file_id IS ?8;",
+  "DeferGroupProfile": "UPDATE group_directory SET next_check=? WHERE chat_id=?;",
+  "GroupAvatar":
+    "SELECT avatar_file_id AS fileId FROM group_directory WHERE chat_id=? AND is_group=1 AND avatar_file_id IS NOT NULL;",
   "AdminGroupTopics":
     "SELECT 0 AS topicId UNION SELECT coalesce(topic_id,0) FROM ai_sessions WHERE chat_id=?1\nUNION SELECT topic_id FROM ai_system_prompts WHERE chat_id=?1 ORDER BY topicId;",
   "AdminStatsDays":
@@ -83,7 +94,7 @@ export const SQL = {
   "AdminDownloads":
     "SELECT title,uploader,url,audio_only AS audioOnly,resolution,upload_count AS uploadCount\nFROM yt_dl_results WHERE (?1 IS NULL OR audio_only=?1)\nAND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR instr(lower(url),lower(?2))>0)\nORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;",
   "AdminGallery":
-    "SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,rate_user_count AS ratingCount,\n       width,height,theme_color AS themeColor\nFROM saved_pics WHERE gallery_rate BETWEEN ? AND ? ORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;",
+    "SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,\n       width,height,theme_color AS themeColor\nFROM saved_pics WHERE gallery_rate BETWEEN ? AND ? ORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;",
   "AdminGalleryFile": "SELECT file_id AS fileId FROM saved_pics WHERE file_uid=?;",
   "AdminRatePictures":
     "UPDATE saved_pics SET owner_rate=? WHERE file_uid IN (SELECT value FROM json_each(?)) RETURNING file_uid;",

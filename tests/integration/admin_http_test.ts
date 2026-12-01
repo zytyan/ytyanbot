@@ -175,6 +175,18 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
     assertEquals((await call("log-level", { name: "ai", level: 4 })).status, 200);
     assertEquals(level, 4);
     assertEquals((await call("ops")).headers.get("cache-control"), "private, no-store");
+    db.run(
+      "INSERT INTO group_directory(chat_id,title,avatar_file_id,avatar_unique_id) VALUES(-100,'群名','private-avatar','avatar-uid')",
+    );
+    assertEquals((await call("group-avatar?id=-100", undefined, 124)).status, 403);
+    assertEquals((await call("group-avatar?id=-999")).status, 404);
+    const avatar = await call("group-avatar?id=-100");
+    assertEquals(avatar.status, 200);
+    assertEquals(avatar.headers.get("content-type"), "image/jpeg");
+    assertEquals(new Uint8Array(await avatar.arrayBuffer()), tg.fileBytes);
+    const info = await (await call("group?chatId=-100")).json();
+    assertEquals([info.name, info.hasAvatar], ["群名", true]);
+    assertFalse(JSON.stringify(info).includes("private-avatar"));
     assertEquals((await call("image?id=missing")).status, 404);
     assertEquals(tg.calls.length, 0);
   } finally {

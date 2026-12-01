@@ -133,17 +133,47 @@ FROM ai_runs WHERE requested_at>=? AND requested_at<? GROUP BY date ORDER BY dat
 
 -- name: AdminGroups
 WITH known(id) AS (
-  SELECT value FROM json_each(?1) UNION SELECT id FROM chat_cfg
-  UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily
-  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts
+  SELECT value FROM json_each(?1) UNION SELECT chat_id FROM group_directory
+  UNION SELECT id FROM chat_cfg UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily
+  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts UNION SELECT chat_id FROM ai_group_prompts
 ), named AS (
-  SELECT id, coalesce((SELECT chat_name FROM ai_sessions s
-    WHERE s.chat_id=known.id AND length(trim(chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),
-    cast(id AS text)) AS name FROM known WHERE (?2 IS NULL OR id=?2)
+  SELECT k.id, coalesce(nullif(g.title,''),(SELECT s.chat_name FROM ai_sessions s
+    WHERE s.chat_id=k.id AND length(trim(s.chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),
+    cast(k.id AS text)) AS name, g.avatar_unique_id IS NOT NULL AS hasAvatar,
+    k.id IN (SELECT value FROM json_each(?6)) AS aiEnabled,
+    coalesce(d.message_count,0) AS yesterdayMessages
+  FROM known k LEFT JOIN group_directory g ON g.chat_id=k.id
+  LEFT JOIN chat_cfg cfg ON cfg.id=k.id
+  LEFT JOIN chat_stat_daily d ON d.chat_id=k.id AND d.stat_date=cast((?7+coalesce(cfg.timezone,28800))/86400 AS integer)-1
+  WHERE (k.id=?2 OR (?2 IS NULL AND k.id<0 AND coalesce(g.is_group,1)=1))
 )
-SELECT id,name FROM named
-WHERE instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0
-ORDER BY name COLLATE NOCASE,id LIMIT ?4 OFFSET ?5;
+SELECT * FROM named WHERE (instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0)
+AND (?8=0 OR aiEnabled=1)
+ORDER BY yesterdayMessages DESC,name COLLATE NOCASE,id LIMIT ?4 OFFSET ?5;
+
+-- name: EnrollConfiguredGroups
+INSERT OR IGNORE INTO group_directory(chat_id) SELECT value FROM json_each(?) WHERE value<0;
+
+-- name: ObserveGroup
+INSERT INTO group_directory(chat_id,title,avatar_file_id,avatar_unique_id) VALUES(?1,?2,?3,?4)
+ON CONFLICT(chat_id) DO UPDATE SET title=coalesce(excluded.title,group_directory.title),is_group=1,
+  avatar_file_id=CASE WHEN ?5 THEN excluded.avatar_file_id ELSE group_directory.avatar_file_id END,
+  avatar_unique_id=CASE WHEN ?5 THEN excluded.avatar_unique_id ELSE group_directory.avatar_unique_id END
+WHERE title IS NOT excluded.title OR is_group=0 OR (?5 AND avatar_file_id IS NOT excluded.avatar_file_id);
+
+-- name: DueGroupProfile
+SELECT chat_id,title,avatar_file_id FROM group_directory WHERE is_group=1 AND next_check<=?1
+ORDER BY next_check,(chat_id IN (SELECT value FROM json_each(?2))) DESC,chat_id LIMIT 1;
+
+-- name: StoreGroupProfile
+UPDATE group_directory SET title=?1,avatar_file_id=?2,avatar_unique_id=?3,next_check=?4,is_group=?5
+WHERE chat_id=?6 AND title IS ?7 AND avatar_file_id IS ?8;
+
+-- name: DeferGroupProfile
+UPDATE group_directory SET next_check=? WHERE chat_id=?;
+
+-- name: GroupAvatar
+SELECT avatar_file_id AS fileId FROM group_directory WHERE chat_id=? AND is_group=1 AND avatar_file_id IS NOT NULL;
 
 -- name: AdminGroupTopics
 SELECT 0 AS topicId UNION SELECT coalesce(topic_id,0) FROM ai_sessions WHERE chat_id=?1
@@ -216,7 +246,7 @@ AND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR in
 ORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;
 
 -- name: AdminGallery
-SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,rate_user_count AS ratingCount,
+SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,
        width,height,theme_color AS themeColor
 FROM saved_pics WHERE gallery_rate BETWEEN ? AND ? ORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;
 

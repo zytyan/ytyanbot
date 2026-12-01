@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "antd-mobile/es/components/button";
 import Dialog from "antd-mobile/es/components/dialog";
 import Switch from "antd-mobile/es/components/switch";
@@ -22,10 +22,47 @@ import {
   Values,
 } from "./ui.jsx";
 
+function GroupAvatar({ group }) {
+  const frame = useRef(null);
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    setSrc("");
+    if (!group.hasAvatar) return;
+    const ctl = new AbortController();
+    let local;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      api(query("group-avatar", { id: group.id }), { binary: true, signal: ctl.signal }).then(
+        (blob) => {
+          if (!ctl.signal.aborted) {
+            local = URL.createObjectURL(blob);
+            setSrc(local);
+          }
+        },
+      ).catch(() => {});
+    }, { rootMargin: "120px" });
+    observer.observe(frame.current);
+    return () => {
+      observer.disconnect();
+      ctl.abort();
+      if (local) URL.revokeObjectURL(local);
+    };
+  }, [group.id, group.hasAvatar]);
+  const initial = group.name === String(group.id) ? "" : Array.from(group.name.trim())[0];
+  return (
+    <span className="group-avatar" aria-hidden="true" ref={frame}>
+      {src
+        ? <img src={src} alt="" onError={() => setSrc("")} />
+        : initial || <UsersRound size={20} />}
+    </span>
+  );
+}
 export function Groups() {
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
-  const state = useData(query("groups", { q, offset }));
+  const [aiOnly, setAiOnly] = useState(false);
+  const state = useData(query("groups", { q, offset, ai: aiOnly ? "1" : undefined }));
   return (
     <>
       <Field label="查找群组">
@@ -39,6 +76,20 @@ export function Groups() {
           placeholder="群名或 Telegram ID"
         />
       </Field>
+      <div className="group-list-options">
+        <span>按昨日发言量排序</span>
+        <label>
+          仅看 AI 群{" "}
+          <Switch
+            aria-label="仅看 AI 群"
+            checked={aiOnly}
+            onChange={(value) => {
+              setAiOnly(value);
+              setOffset(0);
+            }}
+          />
+        </label>
+      </div>
       <Load state={state}>
         {(data) => (
           <>
@@ -46,10 +97,13 @@ export function Groups() {
               {data.items.length
                 ? data.items.map((g) => (
                   <LinkRow
-                    icon={UsersRound}
+                    leading={<GroupAvatar group={g} />}
                     key={g.id}
-                    title={g.name || String(g.id)}
-                    note={String(g.id)}
+                    title={g.name === String(g.id) ? "群名暂不可用" : g.name}
+                    note={String(g.id) + (g.aiEnabled ? " · AI 已启用" : "")}
+                    extra={
+                      <span className="group-volume">昨日 {number(g.yesterdayMessages)} 条</span>
+                    }
                     to={href("group", { chatId: g.id })}
                   />
                 ))
@@ -192,7 +246,7 @@ export function Group({ params }) {
       {(g) => (
         <>
           <div className="context">
-            <UsersRound size={20} />
+            <GroupAvatar group={g} />
             <div>
               <strong>{g.name || "群组"}</strong>
               <small>{g.id}</small>

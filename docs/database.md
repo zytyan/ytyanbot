@@ -1,6 +1,6 @@
 # TS 数据库与 SQL 工作流
 
-运行时使用 TS V9。开发 checkout 为 `/root/mycode/ytyanbot`，直接在 `master` 实现；
+运行时使用 TS V10。开发 checkout 为 `/root/mycode/ytyanbot`，直接在 `master` 实现；
 `/opt/tgbots/ytyanbot` 仅为线上运行目录，修改代码或通过测试不授权部署。 本次检查 TS 基线
 `3e94dcfbea4779da4e1d34dc79ed4869c4909ee6`，归档 Go `ac67c5f7651d3e2a4a2225ae4bd3f3a9f455e979`。
 
@@ -17,6 +17,13 @@
 - 请求先落库，生成完成只更新一次 tokens。交付失败保留生成结果，不重新调用模型；交付与 provider state
   晋升仍在同一事务提交。成功交付后 run 的临时 response_text 清空，正文从关联的回复消息读取。
   空文本的计费成功响应同样保留 payload 与 tokens。
+
+## 群目录
+
+TS V10 将群名、当前小头像的 Telegram 文件标识和下次核对时间保存在 `group_directory`。
+升级时优先沿用历史 AI 会话中最近的群名，再由 Bot 限速调用 `getChat` 补齐。群消息携带的群名、
+改名和更换或移除头像事件会更新当前资料。暂时不可访问的群保留已知资料。
+列表按每个群时区的上一自然日发言数降序排列，同量按名称、ID 排序。AI 筛选读取当前 `ai-chats` 配置。
 
 ## 图库管理评分
 

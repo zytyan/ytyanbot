@@ -2,6 +2,7 @@ import { run, type RunnerHandle } from "@grammyjs/runner";
 import { Bot, Context } from "grammy";
 import { dirname, resolve } from "node:path";
 import type { InlineKeyboardMarkup, InlineQueryResult, Message, PhotoSize } from "grammy/types";
+import { groupObserver, syncGroupDirectory } from "./telegram/group_directory.ts";
 import { adminHandler } from "./admin/http.ts";
 import { AiRepository } from "./ai/repository.ts";
 import {
@@ -315,6 +316,7 @@ export async function createApplication(
     () => configs.value,
     (chatId, kind) => stats.increment(chatId, kind),
   );
+  const observeGroup = groupObserver(db);
   const albums = albumIndex(db);
   const now = () => Math.floor(Date.now() / 1000);
   const interactions = new WeakMap<Context, Interaction>();
@@ -461,6 +463,7 @@ export async function createApplication(
 
   bot.use(async (ctx, next) => {
     const message = ctx.message;
+    if (message && !message.ephemeral_message_id) observeGroup(message);
     if (message?.from && !message.ephemeral_message_id) {
       stats.record({
         chatId: message.chat.id,
@@ -1108,12 +1111,20 @@ export async function createApplication(
       const logging = installLogging(() => configs.value.logLevel);
       let http: Deno.HttpServer | undefined;
       let admin: Deno.HttpServer | undefined;
+      let profileSync: Promise<void> | undefined;
       let flushTimer: ReturnType<typeof setInterval> | undefined;
       let dailyTimer: ReturnType<typeof setInterval> | undefined;
       const stopLatencyMonitor = startLatencyMonitor();
       try {
         http = startInnerHttp(db, stats, configs.value.aiMediaPath, shutdown.signal, logging);
         if (initial.adminUrl && initial.god > 0) {
+          profileSync = syncGroupDirectory(
+            db,
+            () => [...configs.value.aiChats, ...configs.value.myChats],
+            (id, requestSignal) =>
+              bot.api.getChat(id, requestSignal as Parameters<typeof bot.api.getChat>[1]),
+            shutdown.signal,
+          );
           // Only this dedicated listener is routed by the public reverse proxy.
           admin = Deno.serve(
             { hostname: "127.0.0.1", port: initial.adminPort ?? 4020, signal: shutdown.signal },
@@ -1193,6 +1204,7 @@ export async function createApplication(
         shutdown.abort();
         await runner?.stop();
         await runner?.task();
+        await profileSync;
         await admin?.finished;
         await http?.shutdown();
         await http?.finished;

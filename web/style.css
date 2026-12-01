@@ -743,14 +743,66 @@ button.adm-button-primary {
 .gallery-actions select {
   width: auto;
 }
-.photo-card figcaption {
+.photo-scores {
+  position: absolute;
+  top: .45rem;
+  left: .45rem;
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  gap: .24rem;
+  align-items: center;
+}
+.photo-scores span {
+  border-radius: 6px;
+  padding: .18rem .35rem;
+  background: #14231fce;
+  color: #fff;
+  font-size: .75rem;
+  line-height: 1.25;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.photo-scores span + span {
+  background: #fff0daed;
+  color: #43280e;
+}
+.group-avatar {
+  flex-shrink: 0;
   display: grid;
-  gap: .15rem;
-  padding: .6rem .7rem;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 650;
 }
-.photo-card strong {
-  font-size: .9rem;
+.group-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
+.group-list-options,
+.group-list-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem;
+}
+.group-list-options {
+  margin: .5rem 0 .75rem;
+  font-size: .85rem;
+  color: var(--muted);
+}
+.group-volume {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .gate {
   margin: 0 auto;
   min-height: 100vh;

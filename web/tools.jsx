@@ -148,7 +148,9 @@ function Photo({ item, selecting, selected, toggle, busy }) {
     };
   }, [item.id, attempt]);
 
-  const rating = item.galleryRate === -1 ? "已排除" : "图库评分 " + item.galleryRate + " / 7";
+  const human = item.ownerRate ?? (item.ratingCount ? item.userRate : null);
+  const rating = "Bot " + item.botRate + (human === null ? "" : "，人类 " + human) +
+    (item.galleryRate === -1 ? "，已排除" : "");
   return (
     <figure ref={card} className={"photo-card" + (selected ? " is-selected" : "")}>
       <button
@@ -174,6 +176,14 @@ function Photo({ item, selecting, selected, toggle, busy }) {
           } else setPreview(true);
         }}
       >
+        <span className="photo-scores" aria-hidden="true">
+          <span>Bot {item.botRate}</span>
+          {human !== null && (
+            <span title={item.ownerRate !== null ? "所有者评分" : item.ratingCount + " 人评分"}>
+              人类 {human}
+            </span>
+          )}
+        </span>
         {selecting && (
           <span className="photo-mark" aria-hidden="true">{selected && <Check size={16} />}</span>
         )}
@@ -207,14 +217,6 @@ function Photo({ item, selecting, selected, toggle, busy }) {
             </span>
           )}
       </button>
-      <figcaption>
-        <strong>{rating}</strong>
-        <small>
-          机器 {item.botRate} · {item.ratingCount
-            ? "用户 " + item.userRate + "（" + number(item.ratingCount) + " 人）"
-            : "暂无用户评分"}
-        </small>
-      </figcaption>
       {preview && (
         <ImageViewer
           image={image}

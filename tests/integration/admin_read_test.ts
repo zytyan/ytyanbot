@@ -24,17 +24,31 @@ Deno.test("owner reports preserve chat timezones, buffered statistics, paginatio
       now,
     });
     repo.setSystemPrompt(-11, 12, "private instruction", now);
-    assertEquals(groupIdentity(db, config, -11), { id: -11, name: "Group A" });
-    assertEquals(groupIdentity(db, config, -12), { id: -12, name: "-12" });
+    const groupA = {
+      id: -11,
+      name: "Group A",
+      hasAvatar: false,
+      aiEnabled: true,
+      yesterdayMessages: 0,
+    };
+    const groupB = {
+      id: -12,
+      name: "-12",
+      hasAvatar: false,
+      aiEnabled: false,
+      yesterdayMessages: 0,
+    };
+    assertEquals(groupIdentity(db, config, -11), groupA);
+    assertEquals(groupIdentity(db, config, -12), groupB);
     assertEquals(groupIdentity(db, config, 999), undefined);
     assertEquals(groupTopics(db, -11), [0, 4, 12]);
-    assertEquals(view("groups", "limit=1"), { items: [{ id: -12, name: "-12" }], hasMore: true });
+    assertEquals(view("groups", "limit=1"), { items: [groupB], hasMore: true });
     assertEquals(view("groups", "limit=1&offset=1"), {
-      items: [{ id: -11, name: "Group A" }],
+      items: [groupA],
       hasMore: false,
     });
     assertEquals(view("groups", "q=group"), {
-      items: [{ id: -11, name: "Group A" }],
+      items: [groupA],
       hasMore: false,
     });
 
@@ -59,6 +73,27 @@ Deno.test("owner reports preserve chat timezones, buffered statistics, paginatio
       ],
       ranking: [{ userId: 7, name: "A B", messages: 1 }],
     });
+    // At the same instant, yesterday is November 29 at UTC-4 and November 30 at UTC+8.
+    const day = (date: string) => Date.parse(date + "T00:00:00Z") / 86_400_000;
+    db.run(
+      "INSERT INTO chat_stat_daily(chat_id,stat_date,message_count) VALUES (-11,?,9),(-12,?,5),(-12,?,100)",
+      day("2026-11-29"),
+      day("2026-11-30"),
+      day("2026-11-29"),
+    );
+    assertEquals(view("groups", "limit=1"), {
+      items: [{ ...groupA, yesterdayMessages: 9 }],
+      hasMore: true,
+    });
+    assertEquals(view("groups", "offset=1"), {
+      items: [{ ...groupB, yesterdayMessages: 5 }],
+      hasMore: false,
+    });
+    assertEquals(view("groups", "q=Group&ai=1"), {
+      items: [{ ...groupA, yesterdayMessages: 9 }],
+      hasMore: false,
+    });
+    assertEquals(view("groups", "q=-12&ai=1"), { items: [], hasMore: false });
     assertThrows(() => view("stats", "chatId=-11&date=2026-02-31"), RangeError);
     assertThrows(() => view("sessions", "limit=101"), RangeError);
     assertThrows(() => view("sessions", "sessionId=2&sessionId=3"), RangeError);
@@ -211,6 +246,7 @@ Deno.test("owner library reports filter cache media and keep Telegram file recov
         botRate: 4,
         userRate: 3,
         galleryRate: 3,
+        ownerRate: null,
         ratingCount: 1,
         width: null,
         height: null,

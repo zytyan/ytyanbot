@@ -174,9 +174,17 @@ export function adminHandler(options: AdminOptions) {
             topics: groupTopics(db, found.id),
           });
         }
-        if (action === "image") {
+        if (action === "image" || action === "group-avatar") {
           const id = searchParams.get("id") ?? "";
-          const fileId = galleryFileId(db, id);
+          if (
+            action === "group-avatar" &&
+            (!/^-[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))
+          ) {
+            return error(400, "群 ID 无效");
+          }
+          const fileId = action === "image"
+            ? galleryFileId(db, id)
+            : db.get<{ fileId: string }>(SQL.GroupAvatar, Number(id))?.fileId;
           if (!fileId) return error(404, "图片不存在");
           const file = await telegram.getFile(fileId, signal);
           const bytes = await telegram.downloadFile(file, signal);

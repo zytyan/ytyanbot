@@ -133,9 +133,10 @@ export function Subhead({ children, extra }) {
     </div>
   );
 }
-export function LinkRow({ icon: Icon, title, note, to, extra }) {
+export function LinkRow({ icon: Icon, leading, title, note, to, extra }) {
   return (
     <a className="rowlink" href={to}>
+      {leading}
       {Icon && (
         <span className="tile-icon">
           <Icon size={21} />

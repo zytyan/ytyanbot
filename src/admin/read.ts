@@ -58,6 +58,7 @@ interface GalleryEntry {
   height: number | null;
   themeColor: string | null;
   galleryRate: number;
+  ownerRate: number | null;
   id: string;
   userRate: number;
   botRate: number;
@@ -131,19 +132,31 @@ function knownGroups(
   q: string,
   count: number,
   offset: number,
+  now: number,
+  aiOnly = false,
 ) {
-  return db.all<{ id: number; name: string }>(
+  const rows = db.all<
+    { id: number; name: string; hasAvatar: number; aiEnabled: number; yesterdayMessages: number }
+  >(
     SQL.AdminGroups,
     JSON.stringify([...config.myChats, ...config.aiChats]),
     id,
     q,
     count,
     offset,
+    JSON.stringify(config.aiChats),
+    now,
+    Number(aiOnly),
   );
+  return rows.map((row) => ({
+    ...row,
+    hasAvatar: Boolean(row.hasAvatar),
+    aiEnabled: Boolean(row.aiEnabled),
+  }));
 }
 
 export function groupIdentity(db: MainDatabase, config: ChatLists, chatId: number) {
-  return knownGroups(db, config, chatId, "", 1, 0)[0];
+  return knownGroups(db, config, chatId, "", 1, 0, Math.floor(Date.now() / 1000))[0];
 }
 
 export function groupTopics(db: MainDatabase, chatId: number) {
@@ -230,8 +243,18 @@ export function adminRead(
   const limit = integer(params, "limit", 1, 100) ?? 30, offset = integer(params, "offset", 0) ?? 0;
   switch (path) {
     case "groups":
+      stats.flush();
       return page(
-        knownGroups(db, config, null, textParam(params, "q") ?? "", limit + 1, offset),
+        knownGroups(
+          db,
+          config,
+          null,
+          textParam(params, "q") ?? "",
+          limit + 1,
+          offset,
+          now,
+          choice(params, "ai", ["1", "0"]) === "1",
+        ),
         limit,
       );
     case "sessions": {

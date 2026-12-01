@@ -670,6 +670,11 @@ button.adm-button-primary {
 .logger .error {
   width: 100%;
 }
+.admin-toast .adm-toast-main {
+  top: calc(var(--safe-top) + .5rem) !important;
+  transform: none;
+  pointer-events: none;
+}
 .gallery-screen {
   --gallery-gap: 2px;
   --dock-bottom: calc(.6rem + var(--safe-bottom));
@@ -682,22 +687,83 @@ button.adm-button-primary {
 .gallery-screen:has(.gallery-actions) {
   padding-bottom: calc(var(--dock-bottom) + 10rem);
 }
+.gallery-viewer[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
+  background: #121514;
+  color: white;
+}
+body:has(.gallery-viewer[open]) {
+  overflow: hidden;
+}
 .gallery-preview .adm-mask-content {
   position: absolute;
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
-  display: grid;
-  grid-template-rows: minmax(0,1fr) auto;
 }
 .gallery-preview .adm-image-viewer-content {
   width: 100%;
   height: 100%;
-  overflow: hidden;
 }
-.gallery-preview .adm-image-viewer-footer {
-  --adm-safe-area-multiple: 0;
-  position: static;
-  padding: .35rem;
-  text-align: center;
+.gallery-viewer .adm-image-viewer-footer {
+  display: none;
+}
+.gallery-viewer > button,
+.viewer-navigation,
+.viewer-error {
+  position: absolute;
+  z-index: 1100;
+  border-radius: 24px;
+  background: #172321d9;
+  color: white;
+}
+.gallery-viewer button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  color: inherit;
+}
+.viewer-rate {
+  bottom: calc(var(--safe-bottom) + .5rem);
+  right: calc(var(--safe-right) + .5rem);
+}
+.viewer-close {
+  top: calc(var(--safe-top) + .4rem);
+  right: calc(var(--safe-right) + .4rem);
+}
+.viewer-navigation,
+.viewer-error {
+  left: var(--safe-left);
+  right: var(--safe-right);
+  width: max-content;
+  margin: 0 auto;
+  bottom: calc(var(--safe-bottom) + .5rem);
+}
+.viewer-navigation {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.viewer-navigation button {
+  background: transparent;
+}
+.viewer-navigation button:disabled {
+  opacity: .35;
+}
+.viewer-error {
+  bottom: calc(var(--safe-bottom) + 3.8rem);
+  padding: .4rem .8rem;
 }
 .gallery-dock,
 .gallery-actions {
@@ -781,6 +847,35 @@ button.adm-button-primary {
   background: var(--tint);
   color: var(--muted);
   cursor: zoom-in;
+  position: relative;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.gallery-rating {
+  width: min(21rem,calc(100% - 2rem - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom));
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  margin: auto;
+  padding: 1rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.gallery-rating::backdrop {
+  background: #0009;
+}
+.gallery-rating h2 {
+  margin-bottom: 1rem;
+}
+.gallery-score-options {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: .45rem;
+}
+.gallery-score-options button:last-child {
+  grid-column: 1/-1;
 }
 .photo-tile:focus-visible {
   outline-offset: -3px;
@@ -798,14 +893,12 @@ button.adm-button-primary {
   aspect-ratio: 4 / 3;
   font-size: .9rem;
 }
-.photo-tile {
-  position: relative;
-}
 .photo-card.is-selected {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .photo-tile[aria-pressed] {
+  touch-action: pan-y;
   cursor: pointer;
 }
 .photo-mark {

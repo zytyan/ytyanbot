@@ -94,7 +94,7 @@ export const SQL = {
   "AdminDownloads":
     "SELECT title,uploader,url,audio_only AS audioOnly,resolution,upload_count AS uploadCount\nFROM yt_dl_results WHERE (?1 IS NULL OR audio_only=?1)\nAND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR instr(lower(url),lower(?2))>0)\nORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;",
   "AdminGallery":
-    "SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,\n       width,height,theme_color AS themeColor\nFROM saved_pics WHERE gallery_rate BETWEEN ? AND ?\nORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;",
+    "SELECT file_uid AS id,bot_rate AS botRate,CASE WHEN gallery_rate=-1 THEN -1 ELSE user_rate END AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,\n       width,height,theme_color AS themeColor\nFROM saved_pics WHERE gallery_rate BETWEEN ? AND ?\nORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;",
   "AdminGalleryFile": "SELECT file_id AS fileId FROM saved_pics WHERE file_uid=?;",
   "AdminRatePictures":
     "UPDATE saved_pics SET owner_rate=? WHERE file_uid IN (SELECT value FROM json_each(?)) RETURNING file_uid;",
@@ -110,6 +110,10 @@ export const SQL = {
     "INSERT INTO saved_pics(file_uid,file_id,bot_rate,rand_key,width,height) VALUES(?,?,?,?,?,?)\nON CONFLICT(file_uid) DO UPDATE SET file_id=excluded.file_id,bot_rate=excluded.bot_rate,\n  width=excluded.width,height=excluded.height;",
   "FillGalleryMetadata":
     "UPDATE saved_pics SET width=coalesce(width,?1),height=coalesce(height,?2),theme_color=coalesce(theme_color,?3)\nWHERE file_uid=?4 AND (width IS NULL OR height IS NULL OR (theme_color IS NULL AND ?3 IS NOT NULL));",
+  "GalleryPictureForScore":
+    "SELECT file_id,bot_rate,gallery_rate AS user_rate,user_rating_sum,rate_user_count\nFROM saved_pics WHERE file_uid=?;",
+  "GalleryVoteState":
+    "SELECT p.gallery_rate AS effective,r.rating FROM saved_pics p\nLEFT JOIN saved_pics_rating r ON r.file_uid=p.file_uid AND r.user_id=?2 WHERE p.file_uid=?1;",
   "AdminGroupsCount":
     "SELECT count(*) AS total FROM (\nWITH known(id) AS (\n  SELECT value FROM json_each(?1) UNION SELECT chat_id FROM group_directory\n  UNION SELECT id FROM chat_cfg UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily\n  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts UNION SELECT chat_id FROM ai_group_prompts\n), named AS (\n  SELECT k.id, coalesce(nullif(g.title,''),(SELECT s.chat_name FROM ai_sessions s\n    WHERE s.chat_id=k.id AND length(trim(s.chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),\n    cast(k.id AS text)) AS name, g.avatar_unique_id IS NOT NULL AS hasAvatar,\n    k.id IN (SELECT value FROM json_each(?4)) AS aiEnabled,\n    coalesce(d.message_count,0) AS yesterdayMessages\n  FROM known k LEFT JOIN group_directory g ON g.chat_id=k.id\n  LEFT JOIN chat_cfg cfg ON cfg.id=k.id\n  LEFT JOIN chat_stat_daily d ON d.chat_id=k.id AND d.stat_date=cast((?5+coalesce(cfg.timezone,28800))/86400 AS integer)-1\n  WHERE (k.id=?2 OR (?2 IS NULL AND k.id<0 AND coalesce(g.is_group,1)=1))\n)\nSELECT * FROM named WHERE (instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0)\nAND (?6=0 OR aiEnabled=1)\n);",
   "AdminSessionsCount":
@@ -121,5 +125,5 @@ export const SQL = {
   "AdminDownloadsCount":
     "SELECT count(*) AS total FROM (\nSELECT title,uploader,url,audio_only AS audioOnly,resolution,upload_count AS uploadCount\nFROM yt_dl_results WHERE (?1 IS NULL OR audio_only=?1)\nAND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR instr(lower(url),lower(?2))>0)\n);",
   "AdminGalleryCount":
-    "SELECT count(*) AS total FROM (\nSELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,\n       width,height,theme_color AS themeColor\nFROM saved_pics WHERE gallery_rate BETWEEN ? AND ?\n);",
+    "SELECT count(*) AS total FROM (\nSELECT file_uid AS id,bot_rate AS botRate,CASE WHEN gallery_rate=-1 THEN -1 ELSE user_rate END AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,\n       width,height,theme_color AS themeColor\nFROM saved_pics WHERE gallery_rate BETWEEN ? AND ?\n);",
 } as const;

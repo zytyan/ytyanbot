@@ -116,7 +116,7 @@ const settings = [
   ["auto_check_adult", "autoCheckAdult", "图片审核"],
   ["resp_nsfw_msg", "respNsfwMsg", "响应 NSFW 图库请求"],
 ];
-export function ModelForm({ group, session, topicId = 0, reload }) {
+export function ModelForm({ group, session, topicId = 0, onSaved }) {
   const current = session || group.selection;
   const encoded = (m) => JSON.stringify([m.provider, m.model]);
   const [model, setModel] = useState(encoded(current));
@@ -154,7 +154,7 @@ export function ModelForm({ group, session, topicId = 0, reload }) {
                 cancelText: "取消",
               })
             ) return;
-            await api("model", {
+            const saved = await api("model", {
               body: {
                 chatId: group.id,
                 topicId,
@@ -163,7 +163,8 @@ export function ModelForm({ group, session, topicId = 0, reload }) {
                 model: name,
               },
             });
-            reload();
+            onSaved(saved);
+            return "模型已保存";
           })}
       >
         保存模型
@@ -172,7 +173,7 @@ export function ModelForm({ group, session, topicId = 0, reload }) {
     </>
   );
 }
-function PromptForm({ group, topicId, scope, reload }) {
+function PromptForm({ group, topicId, scope, onSaved }) {
   const groupScope = scope === "group";
   const current = groupScope ? group.groupPrompt : group.prompt;
   const custom = groupScope ? group.groupCustom : group.topicCustom;
@@ -189,8 +190,12 @@ function PromptForm({ group, topicId, scope, reload }) {
         cancelText: "取消",
       })
     ) return;
-    await api("prompt", { body: { chatId: group.id, topicId, scope, prompt: value } });
-    reload();
+    const saved = await api("prompt", {
+      body: { chatId: group.id, topicId, scope, prompt: value },
+    });
+    onSaved(saved);
+    setPrompt((old) => old === prompt ? (groupScope ? saved.groupPrompt : saved.prompt) : old);
+    return value === null ? "已恢复默认提示词" : "提示词已保存";
   }
   return (
     <>
@@ -272,7 +277,10 @@ export function Group({ params }) {
                       await api("group-setting", {
                         body: { chatId, field, value: val },
                       });
-                      state.reload();
+                      state.updateData((old) => ({
+                        ...old,
+                        config: { ...old.config, [key]: val },
+                      }));
                     }, "设置已保存")}
                 />
               </div>
@@ -281,7 +289,12 @@ export function Group({ params }) {
           <ErrorLine>{action.error}</ErrorLine>
           <Subhead>新会话默认模型</Subhead>
           <Box>
-            <ModelForm group={g} topicId={topicId} reload={state.reload} />
+            <ModelForm
+              group={g}
+              topicId={topicId}
+              onSaved={(patch) =>
+                state.updateData((old) => ({ ...old, selection: { ...old.selection, ...patch } }))}
+            />
           </Box>
           {g.aiEnabled && (
             <>
@@ -333,7 +346,7 @@ export function Group({ params }) {
                   key={scope + topicId}
                   group={g}
                   topicId={topicId}
-                  reload={state.reload}
+                  onSaved={(patch) => state.updateData((old) => ({ ...old, ...patch }))}
                 />
               </Box>
             </>

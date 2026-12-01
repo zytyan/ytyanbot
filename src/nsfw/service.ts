@@ -37,6 +37,7 @@ const severityCriteria = {
 };
 
 export interface RatingResult {
+  readonly excluded?: boolean;
   readonly existed: boolean;
   readonly oldRating: number;
   readonly changed: boolean;
@@ -212,28 +213,38 @@ export class NsfwService {
 
   rate(fileUniqueId: string, userId: number, rating: number): RatingResult {
     if (![0, 2, 4, 6].includes(rating)) throw new RangeError("invalid user rating");
-    const old = this.db.get<{ rating: number }>(
-      "SELECT rating FROM saved_pics_rating WHERE file_uid=? AND user_id=?",
-      fileUniqueId,
-      userId,
-    );
-    if (!old) {
-      this.db.run(
-        "INSERT INTO saved_pics_rating(file_uid,user_id,rating) VALUES(?,?,?)",
+    return this.db.transaction(() => {
+      const old = this.db.get<{ effective: number; rating: number | null }>(
+        SQL.GalleryVoteState,
         fileUniqueId,
         userId,
-        rating,
       );
-      return { existed: false, oldRating: 0, changed: true };
-    }
-    if (old.rating === rating) return { existed: true, oldRating: rating, changed: false };
-    this.db.run(
-      "UPDATE saved_pics_rating SET rating=? WHERE file_uid=? AND user_id=?",
-      rating,
-      fileUniqueId,
-      userId,
-    );
-    return { existed: true, oldRating: old.rating, changed: true };
+      if (old?.effective === -1) {
+        return {
+          excluded: true,
+          existed: old.rating !== null,
+          oldRating: old.rating ?? 0,
+          changed: false,
+        };
+      }
+      if (old?.rating == null) {
+        this.db.run(
+          "INSERT INTO saved_pics_rating(file_uid,user_id,rating) VALUES(?,?,?)",
+          fileUniqueId,
+          userId,
+          rating,
+        );
+        return { existed: false, oldRating: 0, changed: true };
+      }
+      if (old.rating === rating) return { existed: true, oldRating: rating, changed: false };
+      this.db.run(
+        "UPDATE saved_pics_rating SET rating=? WHERE file_uid=? AND user_id=?",
+        rating,
+        fileUniqueId,
+        userId,
+      );
+      return { existed: true, oldRating: old.rating, changed: true };
+    });
   }
 
   getPicture(
@@ -246,7 +257,7 @@ export class NsfwService {
       user_rating_sum: number;
       rate_user_count: number;
     }>(
-      "SELECT file_id,bot_rate,user_rate,user_rating_sum,rate_user_count FROM saved_pics WHERE file_uid=?",
+      SQL.GalleryPictureForScore,
       fileUniqueId,
     );
     return row
@@ -293,6 +304,7 @@ export class NsfwService {
   }
 
   ratingKeyboard(fileUniqueId: string, extra = ""): Record<string, unknown> {
+    if (this.getPicture(fileUniqueId)?.userRate === -1) return { inline_keyboard: [] };
     const counts = new Map(
       this.db.all<{ rating: number; count: number }>(
         "SELECT rating,COUNT(*) AS count FROM saved_pics_rating WHERE file_uid=? GROUP BY rating",

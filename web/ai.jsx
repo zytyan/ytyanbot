@@ -134,7 +134,7 @@ export function Sessions({ params }) {
     </>
   );
 }
-function SessionControls({ s, reload }) {
+function SessionControls({ s, onSaved }) {
   const state = useData(
     query("group", { chatId: s.chatId, topicId: s.topicId || 0 }),
   );
@@ -150,8 +150,9 @@ function SessionControls({ s, reload }) {
         cancelText: "取消",
       })
     ) return;
-    await api("suspension", { body: { sessionId: s.id, duration: value } });
-    reload();
+    const patch = await api("suspension", { body: { sessionId: s.id, duration: value } });
+    onSaved(patch);
+    return value === "off" ? "会话已恢复" : "暂停期限已保存";
   }
   return (
     <>
@@ -219,7 +220,7 @@ function SessionControls({ s, reload }) {
               group={g}
               session={s}
               topicId={s.topicId || 0}
-              reload={reload}
+              onSaved={onSaved}
             />
           </Box>
         )}
@@ -236,7 +237,16 @@ export function Session({ params }) {
     <Load state={state}>
       {(d) =>
         d.items.length
-          ? <SessionControls s={d.items[0]} reload={state.reload} />
+          ? (
+            <SessionControls
+              s={d.items[0]}
+              onSaved={(patch) =>
+                state.updateData((old) => ({
+                  ...old,
+                  items: old.items.map((s) => s.id === Number(id) ? { ...s, ...patch } : s),
+                }))}
+            />
+          )
           : <Empty>找不到此会话</Empty>}
     </Load>
   );
@@ -356,8 +366,11 @@ export function Run({ params }) {
                           cancelText: "取消",
                         })
                       ) return;
-                      await api("redeliver", { body: { runId: r.id } });
-                      state.reload();
+                      const saved = await api("redeliver", { body: { runId: r.id } });
+                      state.updateData(() => saved);
+                      return saved.items[0]?.status === "delivered"
+                        ? "已重新交付"
+                        : "交付状态已更新";
                     })}
                 >
                   <Repeat2 size={16} /> 重新交付

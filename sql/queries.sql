@@ -252,7 +252,7 @@ AND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR in
 ORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;
 
 -- name: AdminGallery
-SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,
+SELECT file_uid AS id,bot_rate AS botRate,CASE WHEN gallery_rate=-1 THEN -1 ELSE user_rate END AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,
        width,height,theme_color AS themeColor
 FROM saved_pics WHERE gallery_rate BETWEEN ? AND ?
 -- page-order
@@ -288,3 +288,11 @@ ON CONFLICT(file_uid) DO UPDATE SET file_id=excluded.file_id,bot_rate=excluded.b
 -- name: FillGalleryMetadata
 UPDATE saved_pics SET width=coalesce(width,?1),height=coalesce(height,?2),theme_color=coalesce(theme_color,?3)
 WHERE file_uid=?4 AND (width IS NULL OR height IS NULL OR (theme_color IS NULL AND ?3 IS NOT NULL));
+
+-- name: GalleryPictureForScore
+SELECT file_id,bot_rate,gallery_rate AS user_rate,user_rating_sum,rate_user_count
+FROM saved_pics WHERE file_uid=?;
+
+-- name: GalleryVoteState
+SELECT p.gallery_rate AS effective,r.rating FROM saved_pics p
+LEFT JOIN saved_pics_rating r ON r.file_uid=p.file_uid AND r.user_id=?2 WHERE p.file_uid=?1;

@@ -176,6 +176,20 @@ Deno.test("Cloudflare severity, gallery and rating triggers stay compatible", as
       sum: 8,
       count: 2,
     });
+    temporary.db.run("UPDATE saved_pics SET owner_rate=-1 WHERE file_uid='unique'");
+    assertEquals(nsfw.rate("unique", 1, 6).excluded, true);
+    assertEquals(nsfw.rate("unique", 3, 2).changed, false);
+    assertEquals(nsfw.getPicture("unique"), {
+      fileId: "file",
+      botRate: 6,
+      userRate: -1,
+      sum: 8,
+      count: 2,
+    });
+    assertEquals(nsfw.ratingKeyboard("unique"), { inline_keyboard: [] });
+    assertEquals(nsfw.randomPicture(0, 7), undefined);
+    temporary.db.run("UPDATE saved_pics SET owner_rate=5 WHERE file_uid='unique'");
+    assertEquals(nsfw.rate("unique", 3, 6).changed, true);
   } finally {
     await temporary.close();
   }

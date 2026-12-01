@@ -1055,6 +1055,9 @@ export async function createApplication(
       const [, ratingText, fileUniqueId] = data.split(":");
       if (!fileUniqueId) return await ctx.answerCallbackQuery({ text: "Bot出现错误" });
       const result = nsfw.rate(fileUniqueId, ctx.from.id, Number(ratingText));
+      if (result.excluded) {
+        return await ctx.answerCallbackQuery({ text: "这张图片已排除（-1 分）", show_alert: true });
+      }
       await telegram.editReplyMarkup(
         message.chat.id,
         message.message_id,

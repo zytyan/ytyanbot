@@ -71,7 +71,28 @@ export function useData(path) {
     return () => ctl.abort();
   }, [path, revision]);
   const current = state.path === path && state.revision === revision ? state : {};
-  return { ...current, reload: () => setRevision((i) => i + 1) };
+  function updateData(edit) {
+    setState((old) =>
+      old.path === path && old.revision === revision && old.data
+        ? { ...old, data: edit(old.data) }
+        : old
+    );
+  }
+  return { ...current, updateData, reload: () => setRevision((i) => i + 1) };
+}
+
+function notify(content) {
+  requestAnimationFrame(() =>
+    Toast.show({
+      content,
+      position: "top",
+      maskClassName: "admin-toast",
+      duration: 1800,
+      getContainer: () =>
+        document.querySelector(".gallery-rating[open]") ??
+          document.querySelector(".gallery-viewer[open]") ?? document.body,
+    })
+  );
 }
 
 export function useAction() {
@@ -82,12 +103,12 @@ export function useAction() {
     setBusy(true);
     setError("");
     try {
-      await action();
-      if (success) {
-        Toast.show({ icon: "success", content: success, duration: 1500 });
-      }
+      const message = (await action()) ?? success;
+      if (message) notify(message);
     } catch (e) {
-      setError(e.message || "操作失败，请重试。");
+      const message = e.message || "操作失败，请重试。";
+      setError(message);
+      notify(message);
     } finally {
       setBusy(false);
     }

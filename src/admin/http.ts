@@ -113,6 +113,16 @@ interface AdminOptions {
 export function adminHandler(options: AdminOptions) {
   const { db, ai, stats, logging, telegram } = options;
   const repo = ai.repository;
+  function promptFields(chatId: number, topicId: number) {
+    const group = repo.getGroupPrompt(chatId), topic = repo.getSystemPrompt(chatId, topicId);
+    return {
+      groupPrompt: group ?? DEFAULT_SYSTEM_PROMPT,
+      groupCustom: group !== undefined,
+      topicCustom: topic !== undefined,
+      prompt: topic ?? group ?? DEFAULT_SYSTEM_PROMPT,
+      topics: groupTopics(db, chatId),
+    };
+  }
   return async (request: Request): Promise<Response> => {
     const { pathname, searchParams } = new URL(request.url);
     const asset = staticAssets.get(pathname as "/" | "/app.js" | "/app.css");
@@ -159,19 +169,13 @@ export function adminHandler(options: AdminOptions) {
           const found = groupIdentity(db, config, Number(id));
           if (!found) return error(404, "群组不存在");
           const aiEnabled = config.aiChats.includes(found.id);
-          const groupPrompt = repo.getGroupPrompt(found.id);
-          const topicPrompt = repo.getSystemPrompt(found.id, Number(topicText));
           return json({
             ...found,
             aiEnabled,
-            groupPrompt: groupPrompt ?? DEFAULT_SYSTEM_PROMPT,
-            groupCustom: groupPrompt !== undefined,
-            topicCustom: topicPrompt !== undefined,
+            ...promptFields(found.id, Number(topicText)),
             config: stats.config(found.id),
             selection: repo.getSelection(found.id),
             models: models(config),
-            prompt: topicPrompt ?? groupPrompt ?? DEFAULT_SYSTEM_PROMPT,
-            topics: groupTopics(db, found.id),
           });
         }
         if (action === "image" || action === "group-avatar") {
@@ -231,12 +235,13 @@ export function adminHandler(options: AdminOptions) {
             if (!target || target.chatId !== change.chatId) return error(404, "会话不存在");
             if (target.model !== option.model || target.provider !== option.provider) {
               repo.setSessionModel(target.id, option.provider, option.model, now);
+              return json({ provider: option.provider, model: option.model, updatedAt: now });
             }
           } else {
             repo.setChatModel(change.chatId, option.provider, option.model, now);
             ai.resetCurrent(change.chatId, change.topicId);
           }
-          break;
+          return json({ provider: option.provider, model: option.model });
         }
         case "prompt":
           if (!options.config().aiChats.includes(change.chatId)) {
@@ -247,7 +252,7 @@ export function adminHandler(options: AdminOptions) {
             else db.run(SQL.SetGroupPrompt, change.chatId, change.prompt, now);
           } else if (change.prompt === null) repo.resetSystemPrompt(change.chatId, change.topicId);
           else repo.setSystemPrompt(change.chatId, change.topicId, change.prompt, now);
-          break;
+          return json(promptFields(change.chatId, change.topicId));
         case "suspension": {
           if (!repo.getSession(change.sessionId)) return error(404, "会话不存在");
           const duration = parseSuspension(change.duration);
@@ -255,11 +260,12 @@ export function adminHandler(options: AdminOptions) {
             duration === undefined ||
             typeof duration === "number" && !Number.isSafeInteger(now + duration)
           ) return error(400, "暂停时长无效");
-          ai.setSessionSuspension(
-            change.sessionId,
-            typeof duration === "number" ? now + duration : duration,
-          );
-          break;
+          const until = typeof duration === "number" ? now + duration : duration;
+          ai.setSessionSuspension(change.sessionId, until);
+          return json({
+            suspended: until !== "off",
+            untilAt: typeof until === "number" ? until : null,
+          });
         }
         case "gallery-metadata":
           db.run(
@@ -290,7 +296,16 @@ export function adminHandler(options: AdminOptions) {
           if (!await ai.redeliverSaved(change.runId, signal)) {
             return error(409, "请求状态已变化，当前无法重新交付");
           }
-          break;
+          return json(
+            adminRead(
+              "runs",
+              new URLSearchParams({ runId: String(change.runId) }),
+              db,
+              config,
+              stats,
+              now,
+            ),
+          );
         case "log-level":
           logging.set(change.level, change.name);
           break;

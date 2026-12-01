@@ -114,16 +114,28 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
     assertEquals((await call("model", { chatId: -200, sessionId: s.id, ...model })).status, 404);
     assertEquals((await call("model", { chatId: -100, sessionId: s.id, ...model })).status, 200);
     assertEquals(repo.getSession(s.id)?.model, model.model);
-    assertEquals((await call("model", { chatId: -100, ...model })).status, 200);
+    assertEquals(await (await call("model", { chatId: -100, ...model })).json(), {
+      provider: model.provider,
+      model: model.model,
+    });
     assertEquals(repo.getSelection(-100).model, model.model);
     assertEquals((await call("suspension", { sessionId: s.id, duration: "1h" })).status, 200);
     assertEquals(repo.isSessionSuspended(s.id, Math.floor(Date.now() / 1000)), true);
-    assertEquals((await call("suspension", { sessionId: s.id, duration: "off" })).status, 200);
+    assertEquals(await (await call("suspension", { sessionId: s.id, duration: "off" })).json(), {
+      suspended: false,
+      untilAt: null,
+    });
     assertFalse(repo.isSessionSuspended(s.id, 1));
     const groupPrompt = { scope: "group", chatId: -100, prompt: "全群规则" };
     assertEquals((await call("prompt", groupPrompt, 124)).status, 403);
     assertEquals((await call("prompt", { ...groupPrompt, chatId: -200 })).status, 409);
-    assertEquals((await call("prompt", groupPrompt)).status, 200);
+    const savedPrompt = await (await call("prompt", groupPrompt)).json();
+    assertEquals([
+      savedPrompt.prompt,
+      savedPrompt.groupPrompt,
+      savedPrompt.groupCustom,
+      savedPrompt.topicCustom,
+    ], ["全群规则", "全群规则", true, false]);
     assertEquals(repo.getEffectiveSystemPrompt(-100, 123), "全群规则");
     assertEquals((await (await call("group?chatId=-100&topicId=8")).json()).prompt, "全群规则");
     assertEquals(

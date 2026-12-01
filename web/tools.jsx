@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "antd-mobile/es/components/button";
-import ImageViewer from "antd-mobile/es/components/image-viewer";
+import { GalleryRating } from "./gallery-rating.jsx";
+import { GalleryPreview } from "./gallery-preview.jsx";
 import Dialog from "antd-mobile/es/components/dialog";
 import Checkbox from "antd-mobile/es/components/checkbox";
 import {
@@ -24,11 +25,12 @@ import {
   PageButtons,
   query,
   Subhead,
-  tg,
   useAction,
   useData,
   Values,
 } from "./ui.jsx";
+import { galleryImage } from "./gallery-image.js";
+import { useGalleryGestures } from "./gallery-gestures.js";
 import { Filters } from "./ai.jsx";
 
 export function Downloads() {
@@ -125,34 +127,12 @@ async function fillMetadata(item, image) {
     body: { id: item.id, width, height, themeColor },
   });
 }
-async function galleryImage(id, signal, retry) {
-  const path = query("image", { id });
-  const owner = tg?.initDataUnsafe?.user?.id;
-  // The gallery list is authenticated on every visit. Keep saved bytes scoped to this account
-  // while allowing a fresh Telegram login to reuse the same FileUniqueId.
-  const key = "/api/" + path;
-  let storage;
-  if (Number.isSafeInteger(owner)) {
-    try {
-      storage = await globalThis.caches?.open("ytyan-gallery-v1-" + owner);
-      const hit = !retry && await storage?.match(key);
-      if (hit) return { blob: await hit.blob() };
-    } catch { /* Private webviews may only provide the HTTP cache. */ }
-  }
-  const blob = await api(path, { signal, binary: true, cache: retry ? "reload" : "default" });
-  return {
-    blob,
-    save: storage ? () => storage.put(key, new Response(blob)).catch(() => {}) : null,
-  };
-}
-
-function Photo({ item, selecting, selected, toggle, busy }) {
+function Photo({ item, selecting, selected, toggle, busy, openPreview }) {
   const card = useRef(null);
   const saveImage = useRef(null);
   const [image, setImage] = useState("");
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [preview, setPreview] = useState(false);
   useEffect(() => {
     const ctl = new AbortController();
     let local;
@@ -193,8 +173,9 @@ function Photo({ item, selecting, selected, toggle, busy }) {
       <button
         type="button"
         className="photo-tile"
+        data-id={item.id}
         style={{ backgroundColor: item.themeColor || undefined }}
-        disabled={busy || (!selecting && !image && !failed)}
+        disabled={busy}
         aria-pressed={selecting ? selected : undefined}
         aria-label={selecting
           ? (selected ? "取消选中，" : "选择图片，") + rating
@@ -210,7 +191,7 @@ function Photo({ item, selecting, selected, toggle, busy }) {
             setFailed(false);
             setImage("");
             setAttempt(attempt + 1);
-          } else setPreview(true);
+          } else if (image) openPreview(image);
         }}
       >
         <span className="photo-scores" aria-hidden="true">
@@ -239,6 +220,7 @@ function Photo({ item, selecting, selected, toggle, busy }) {
             <img
               src={image}
               alt="图库图片"
+              draggable={false}
               decoding="async"
               onLoad={(e) => {
                 saveImage.current?.();
@@ -260,23 +242,6 @@ function Photo({ item, selecting, selected, toggle, busy }) {
             </span>
           )}
       </button>
-      {preview && (
-        <ImageViewer
-          image={image}
-          visible
-          classNames={{ mask: "gallery-preview" }}
-          getContainer={() => document.body}
-          onClose={() => setPreview(false)}
-          renderFooter={() => (
-            <Button
-              size="small"
-              onClick={() => setPreview(false)}
-            >
-              关闭预览
-            </Button>
-          )}
-        />
-      )}
     </figure>
   );
 }
@@ -289,6 +254,24 @@ export function Gallery({ onBack }) {
   const [selected, setSelected] = useState(new Set());
   const [score, setScore] = useState("0");
   const action = useAction();
+  const [preview, setPreview] = useState(null);
+  const [quickItem, setQuickItem] = useState(null);
+  const gestures = useGalleryGestures(selecting, toggle, (id) => {
+    const item = state.data?.items.find((item) => item.id === id);
+    if (item && !action.busy && !quickItem) setQuickItem(item);
+  });
+
+  async function saveRatings(ids, rating) {
+    await api("gallery-rating", { body: { ids, rating } });
+    const rated = new Set(ids);
+    // Keep this page in place while moderating. Navigation fetches the new filtered order.
+    state.updateData((page) => ({
+      ...page,
+      items: page.items.map((item) =>
+        rated.has(item.id) ? { ...item, ownerRate: rating, galleryRate: rating } : item
+      ),
+    }));
+  }
   function toggle(id) {
     setSelected((old) => {
       const next = new Set(old);
@@ -310,11 +293,9 @@ export function Gallery({ onBack }) {
           confirmText: "确认",
         })
       ) return;
-      await api("gallery-rating", { body: { ids, rating } });
+      await saveRatings(ids, rating);
       setSelected(new Set());
-      setSelecting(false);
-      setOffset(0);
-      state.reload();
+      return rating === -1 ? "已排除选中图片" : "评分已保存";
     });
   }
   const grades = Array.from(
@@ -323,6 +304,21 @@ export function Gallery({ onBack }) {
   );
   return (
     <>
+      {preview && (
+        <GalleryPreview
+          save={saveRatings}
+          initial={preview}
+          filter={filter}
+          onClose={() => setPreview(null)}
+        />
+      )}
+      {quickItem && (
+        <GalleryRating
+          item={quickItem}
+          save={saveRatings}
+          close={() => setQuickItem(null)}
+        />
+      )}
       <div className="gallery-dock">
         {filtersOpen && (
           <Filters
@@ -427,11 +423,12 @@ export function Gallery({ onBack }) {
             )}
             {d.items.length
               ? (
-                <div className="photo-grid">
-                  {d.items.map((item) => (
+                <div className="photo-grid" {...gestures}>
+                  {d.items.map((item, index) => (
                     <Photo
                       key={item.id}
                       item={item}
+                      openPreview={(src) => setPreview({ page: d, offset, index, src })}
                       selecting={selecting}
                       selected={selected.has(item.id)}
                       toggle={() => toggle(item.id)}
@@ -456,7 +453,7 @@ export function Gallery({ onBack }) {
     </>
   );
 }
-function Logger({ name, current, reload }) {
+function Logger({ name, current, onSaved }) {
   const [level, setLevel] = useState(String(current)), action = useAction();
   return (
     <form
@@ -465,7 +462,7 @@ function Logger({ name, current, reload }) {
         e.preventDefault();
         action.run(async () => {
           await api("log-level", { body: { name, level: Number(level) } });
-          reload();
+          onSaved(Number(level));
         }, "级别已更新");
       }}
     >
@@ -550,6 +547,7 @@ export function Ops() {
                       url: URL.createObjectURL(file),
                       share: Boolean(navigator.canShare?.({ files: [file] })),
                     });
+                    return "备份已生成";
                   })}
               >
                 <Archive size={16} /> 创建备份
@@ -588,7 +586,13 @@ export function Ops() {
                 name={l.name}
                 current={l.level}
                 key={l.name}
-                reload={state.reload}
+                onSaved={(level) =>
+                  state.updateData((old) => ({
+                    ...old,
+                    loggers: old.loggers.map((logger) =>
+                      logger.name === l.name ? { ...logger, level } : logger
+                    ),
+                  }))}
               />
             ))}
           </Box>

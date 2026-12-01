@@ -21,40 +21,33 @@ import {
   useData,
   Values,
 } from "./ui.jsx";
+import { avatarKey, cachedAvatar, loadAvatar } from "./group-avatars.js";
 
 function GroupAvatar({ group }) {
   const frame = useRef(null);
-  const [src, setSrc] = useState("");
+  const key = avatarKey(group.id);
+  const [loaded, setLoaded] = useState(null);
+  const src = group.hasAvatar ? (loaded?.key === key ? loaded.src : cachedAvatar(key)) : "";
   useEffect(() => {
-    setSrc("");
-    if (!group.hasAvatar) return;
-    const ctl = new AbortController();
-    let local;
+    if (!group.hasAvatar || src) return;
+    let mounted = true;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      api(query("group-avatar", { id: group.id }), { binary: true, signal: ctl.signal }).then(
-        (blob) => {
-          if (!ctl.signal.aborted) {
-            local = URL.createObjectURL(blob);
-            setSrc(local);
-          }
-        },
-      ).catch(() => {});
+      loadAvatar(key, group.id).then((src) => {
+        if (mounted) setLoaded({ key, src });
+      }).catch(() => {});
     }, { rootMargin: "120px" });
     observer.observe(frame.current);
     return () => {
+      mounted = false;
       observer.disconnect();
-      ctl.abort();
-      if (local) URL.revokeObjectURL(local);
     };
-  }, [group.id, group.hasAvatar]);
+  }, [key, group.id, group.hasAvatar, src]);
   const initial = group.name === String(group.id) ? "" : Array.from(group.name.trim())[0];
   return (
     <span className="group-avatar" aria-hidden="true" ref={frame}>
-      {src
-        ? <img src={src} alt="" onError={() => setSrc("")} />
-        : initial || <UsersRound size={20} />}
+      {src ? <img src={src} alt="" /> : initial || <UsersRound size={20} />}
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Button from "antd-mobile/es/components/button";
+import Dialog from "antd-mobile/es/components/dialog";
 import DotLoading from "antd-mobile/es/components/dot-loading";
 import Toast from "antd-mobile/es/components/toast";
 import { ChevronLeft, ChevronRight, CircleAlert, Inbox } from "lucide-react";
@@ -23,11 +24,11 @@ export function currentRoute() {
     params: Object.fromEntries(url.searchParams),
   };
 }
-export async function api(path, { signal, body, binary = false } = {}) {
+export async function api(path, { signal, body, binary = false, cache = "no-store" } = {}) {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     credentials: "omit",
-    cache: "no-store",
+    cache,
     redirect: "error",
     signal,
     headers: {
@@ -195,7 +196,13 @@ export function Load({ state, children }) {
   }
   return children(state.data);
 }
-export function PageButtons({ offset, data, update }) {
+export function PageButtons({ offset, data, update, path }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const current = 1 + Math.floor(offset / 30);
+  const counts = useData(open ? path + (path.includes("?") ? "&" : "?") + "pages=1" : null);
+  const pages = counts.data?.pages;
+  const valid = /^\d+$/.test(draft) && Number(draft) >= 1 && Number(draft) <= pages;
   if (!offset && !data.hasMore) return null;
   return (
     <div className="pages">
@@ -206,7 +213,56 @@ export function PageButtons({ offset, data, update }) {
       >
         <ChevronLeft size={15} /> 上一页
       </Button>
-      <span>第 {1 + Math.floor(offset / 30)} 页</span>
+      <Button
+        size="small"
+        fill="outline"
+        aria-label={"选页，当前第 " + current + " 页"}
+        onClick={() => {
+          setDraft(String(current));
+          setOpen(true);
+        }}
+      >
+        第 {current} 页 · 选页
+      </Button>
+      <Dialog
+        visible={open}
+        title="选择页码"
+        closeOnMaskClick
+        onClose={() => setOpen(false)}
+        content={
+          <Load state={counts}>
+            {({ pages }) =>
+              pages
+                ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!valid) return;
+                      setOpen(false);
+                      update((Number(draft) - 1) * 30);
+                    }}
+                  >
+                    <Field label={"页码（共 " + pages + " 页）"}>
+                      <input
+                        aria-label="页码"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={pages}
+                        step={1}
+                        value={draft}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => setDraft(e.target.value)}
+                      />
+                    </Field>
+                    <Button type="submit" color="primary" block disabled={!valid}>跳转</Button>
+                  </form>
+                )
+                : <Empty />}
+          </Load>
+        }
+        actions={[{ key: "close", text: "关闭", onClick: () => setOpen(false) }]}
+      />
       <Button
         size="small"
         disabled={!data.hasMore}

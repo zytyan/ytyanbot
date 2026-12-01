@@ -50,6 +50,9 @@ TS V9 在图片上保存所有者指定的图库评分。未指定时沿用用�
 
 ## SQL 工作流
 
+分页查询用 `-- page-order`
+标出排序和分页子句的起点。生成器用同一组筛选条件生成供选页时使用的计数查询。
+
 规范源码为 `sql/migrations/*.sql`、`sql/queries.sql`。修改 SQL 后执行 `deno task db:generate`，
 生成可嵌入的 schema 与命名 SQL 常量。生成器在内存库建 schema 并 prepare 每条命名查询；
 `deno task db:verify` 检查生成物漂移。业务代码直接调用

@@ -19,6 +19,14 @@ for (const name of names) {
 const source = await Deno.readTextFile("sql/queries.sql");
 const queries = Object.fromEntries([...source.matchAll(/-- name: (\w+)\n([\s\S]*?)(?=-- name:|$)/g)]
   .map((match) => [match[1]!, match[2]!.trim()]));
+// Count the same filtered rows only when the page picker asks. Sorting and limits belong to the list.
+for (const [name, sql] of Object.entries(queries)) {
+  const [filtered, order] = sql.split("\n-- page-order\n");
+  if (order !== undefined) {
+    queries[name] = filtered + "\n" + order;
+    queries[name + "Count"] = "SELECT count(*) AS total FROM (\n" + filtered + "\n);";
+  }
+}
 const db = new DatabaseSync(":memory:");
 try {
   for (const schema of schemas) db.exec(schema);

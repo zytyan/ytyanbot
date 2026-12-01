@@ -180,6 +180,13 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
     );
     assertEquals((await call("group-avatar?id=-100", undefined, 124)).status, 403);
     assertEquals((await call("group-avatar?id=-999")).status, 404);
+    const picture = await call("image?id=p");
+    assertEquals(picture.status, 200);
+    assertEquals(picture.headers.get("cache-control"), "private, max-age=31536000, immutable");
+    assertEquals(picture.headers.get("vary"), "Authorization");
+    const forbidden = await call("image?id=p", undefined, 124);
+    assertEquals(forbidden.status, 403);
+    assertEquals(forbidden.headers.get("cache-control"), "private, no-store");
     const avatar = await call("group-avatar?id=-100");
     assertEquals(avatar.status, 200);
     assertEquals(avatar.headers.get("content-type"), "image/jpeg");

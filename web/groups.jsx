@@ -102,7 +102,7 @@ export function Groups() {
                 ))
                 : <Empty />}
             </Box>
-            <PageButtons offset={offset} data={data} update={setOffset} />
+            <PageButtons path={state.path} offset={offset} data={data} update={setOffset} />
           </>
         )}
       </Load>

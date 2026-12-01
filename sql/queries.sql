@@ -140,16 +140,17 @@ WITH known(id) AS (
   SELECT k.id, coalesce(nullif(g.title,''),(SELECT s.chat_name FROM ai_sessions s
     WHERE s.chat_id=k.id AND length(trim(s.chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),
     cast(k.id AS text)) AS name, g.avatar_unique_id IS NOT NULL AS hasAvatar,
-    k.id IN (SELECT value FROM json_each(?6)) AS aiEnabled,
+    k.id IN (SELECT value FROM json_each(?4)) AS aiEnabled,
     coalesce(d.message_count,0) AS yesterdayMessages
   FROM known k LEFT JOIN group_directory g ON g.chat_id=k.id
   LEFT JOIN chat_cfg cfg ON cfg.id=k.id
-  LEFT JOIN chat_stat_daily d ON d.chat_id=k.id AND d.stat_date=cast((?7+coalesce(cfg.timezone,28800))/86400 AS integer)-1
+  LEFT JOIN chat_stat_daily d ON d.chat_id=k.id AND d.stat_date=cast((?5+coalesce(cfg.timezone,28800))/86400 AS integer)-1
   WHERE (k.id=?2 OR (?2 IS NULL AND k.id<0 AND coalesce(g.is_group,1)=1))
 )
 SELECT * FROM named WHERE (instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0)
-AND (?8=0 OR aiEnabled=1)
-ORDER BY yesterdayMessages DESC,name COLLATE NOCASE,id LIMIT ?4 OFFSET ?5;
+AND (?6=0 OR aiEnabled=1)
+-- page-order
+ORDER BY yesterdayMessages DESC,name COLLATE NOCASE,id LIMIT ?7 OFFSET ?8;
 
 -- name: EnrollConfiguredGroups
 INSERT OR IGNORE INTO group_directory(chat_id) SELECT value FROM json_each(?) WHERE value<0;
@@ -203,6 +204,7 @@ FROM ai_sessions s LEFT JOIN ai_session_suspensions p
 ON p.session_id=s.id AND (p.until_at IS NULL OR p.until_at>?1)
 WHERE (?2 IS NULL OR s.chat_id=?2) AND (?3 IS NULL OR coalesce(s.topic_id,0)=?3)
   AND (?4 IS NULL OR s.id=?4)
+-- page-order
 ORDER BY updatedAt DESC,s.id DESC LIMIT ?5 OFFSET ?6;
 
 -- name: AdminRuns
@@ -224,6 +226,7 @@ FROM ai_runs r JOIN ai_sessions s ON s.id=r.session_id
 WHERE (?3 IS NULL OR r.request_chat_id=?3) AND (?4 IS NULL OR r.session_id=?4)
   AND (?5 IS NULL OR r.status=?5) AND (?6 IS NULL OR r.requested_at>=?6 AND r.requested_at<?6+86400)
   AND (?7 IS NULL OR r.id=?7)
+-- page-order
 ORDER BY r.id DESC LIMIT ?8 OFFSET ?9;
 
 -- name: AdminRunIsLatest
@@ -236,19 +239,24 @@ SELECT CASE ?1 WHEN 'chat' THEN cast(request_chat_id AS text) WHEN 'provider' TH
        coalesce(sum(output_tokens),0) AS outputTokens,coalesce(sum(cached_input_tokens),0) AS cachedTokens
 FROM ai_runs WHERE requested_at>=?2 AND requested_at<?3 AND (?4 IS NULL OR request_chat_id=?4)
   AND (?5 IS NULL OR provider=?5) AND (?6 IS NULL OR model=?6)
-GROUP BY key ORDER BY CASE WHEN ?1='date' THEN key END DESC,(inputTokens+outputTokens) DESC,key
+GROUP BY key
+-- page-order
+ORDER BY CASE WHEN ?1='date' THEN key END DESC,(inputTokens+outputTokens) DESC,key
 LIMIT ?7 OFFSET ?8;
 
 -- name: AdminDownloads
 SELECT title,uploader,url,audio_only AS audioOnly,resolution,upload_count AS uploadCount
 FROM yt_dl_results WHERE (?1 IS NULL OR audio_only=?1)
 AND (instr(lower(title),lower(?2))>0 OR instr(lower(uploader),lower(?2))>0 OR instr(lower(url),lower(?2))>0)
+-- page-order
 ORDER BY upload_count DESC,url,audio_only,resolution LIMIT ?3 OFFSET ?4;
 
 -- name: AdminGallery
 SELECT file_uid AS id,bot_rate AS botRate,user_rate AS userRate,gallery_rate AS galleryRate,owner_rate AS ownerRate,rate_user_count AS ratingCount,
        width,height,theme_color AS themeColor
-FROM saved_pics WHERE gallery_rate BETWEEN ? AND ? ORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;
+FROM saved_pics WHERE gallery_rate BETWEEN ? AND ?
+-- page-order
+ORDER BY gallery_rate DESC,rand_key DESC LIMIT ? OFFSET ?;
 
 -- name: AdminGalleryFile
 SELECT file_id AS fileId FROM saved_pics WHERE file_uid=?;

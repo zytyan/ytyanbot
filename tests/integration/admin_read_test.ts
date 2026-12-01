@@ -42,6 +42,8 @@ Deno.test("owner reports preserve chat timezones, buffered statistics, paginatio
     assertEquals(groupIdentity(db, config, -12), groupB);
     assertEquals(groupIdentity(db, config, 999), undefined);
     assertEquals(groupTopics(db, -11), [0, 4, 12]);
+    assertEquals(view("groups", "limit=1&pages=1&offset=50"), { pages: 2 });
+    assertEquals(view("groups", "limit=1&pages=1&ai=1"), { pages: 1 });
     assertEquals(view("groups", "limit=1"), { items: [groupB], hasMore: true });
     assertEquals(view("groups", "limit=1&offset=1"), {
       items: [groupA],
@@ -146,6 +148,9 @@ Deno.test("owner AI reports account once, filter by report day and expose only s
         "Secret error name",
       );
     }
+    assertEquals(view("usage", "pages=1&groupBy=model&limit=1"), { pages: 1 });
+    assertEquals(view("runs", "pages=1&limit=2"), { pages: 2 });
+    assertEquals(view("sessions", "pages=1&chatId=999"), { pages: 0 });
     const overview = view("overview");
     assert(overview && "trend" in overview);
     assertEquals({ ...overview, trend: undefined }, {
@@ -254,6 +259,8 @@ Deno.test("owner library reports filter cache media and keep Telegram file recov
       }],
       hasMore: false,
     });
+    assertEquals(view("downloads", "pages=1&type=audio"), { pages: 1 });
+    assertEquals(view("gallery", "pages=1&min=4"), { pages: 0 });
     assertEquals(view("gallery", "min=4"), { items: [], hasMore: false });
     assertEquals(galleryFileId(db, "pic"), "telegram-private");
     assertEquals(galleryFileId(db, "other"), undefined);

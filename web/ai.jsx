@@ -127,7 +127,7 @@ export function Sessions({ params }) {
                 ))
                 : <Empty />}
             </Box>
-            <PageButtons offset={offset} data={d} update={setOffset} />
+            <PageButtons path={state.path} offset={offset} data={d} update={setOffset} />
           </>
         )}
       </Load>
@@ -286,7 +286,7 @@ export function Runs({ params }) {
                 ))
                 : <Empty />}
             </Box>
-            <PageButtons offset={offset} data={d} update={setOffset} />
+            <PageButtons path={state.path} offset={offset} data={d} update={setOffset} />
           </>
         )}
       </Load>
@@ -421,7 +421,7 @@ export function Usage() {
                 </Box>
               ))
               : <Empty />}
-            <PageButtons offset={offset} data={d} update={setOffset} />
+            <PageButtons path={state.path} offset={offset} data={d} update={setOffset} />
           </>
         )}
       </Load>

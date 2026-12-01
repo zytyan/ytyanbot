@@ -125,38 +125,42 @@ function page<T>(rows: T[], limit: number) {
   return { items: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
-function knownGroups(
-  db: MainDatabase,
+interface GroupEntry {
+  id: number;
+  name: string;
+  hasAvatar: number;
+  aiEnabled: number;
+  yesterdayMessages: number;
+}
+
+function groupParams(
   config: ChatLists,
   id: number | null,
   q: string,
-  count: number,
-  offset: number,
   now: number,
-  aiOnly = false,
+  aiOnly: boolean,
 ) {
-  const rows = db.all<
-    { id: number; name: string; hasAvatar: number; aiEnabled: number; yesterdayMessages: number }
-  >(
-    SQL.AdminGroups,
+  return [
     JSON.stringify([...config.myChats, ...config.aiChats]),
     id,
     q,
-    count,
-    offset,
     JSON.stringify(config.aiChats),
     now,
     Number(aiOnly),
-  );
-  return rows.map((row) => ({
-    ...row,
-    hasAvatar: Boolean(row.hasAvatar),
-    aiEnabled: Boolean(row.aiEnabled),
-  }));
+  ];
+}
+function groupInfo(row: GroupEntry) {
+  return { ...row, hasAvatar: Boolean(row.hasAvatar), aiEnabled: Boolean(row.aiEnabled) };
 }
 
 export function groupIdentity(db: MainDatabase, config: ChatLists, chatId: number) {
-  return knownGroups(db, config, chatId, "", 1, 0, Math.floor(Date.now() / 1000))[0];
+  const row = db.get<GroupEntry>(
+    SQL.AdminGroups,
+    ...groupParams(config, chatId, "", Math.floor(Date.now() / 1000), false),
+    1,
+    0,
+  );
+  return row && groupInfo(row);
 }
 
 export function groupTopics(db: MainDatabase, chatId: number) {
@@ -241,91 +245,90 @@ export function adminRead(
   }
   if (path === "stats") return groupStats(params, db, stats, now);
   const limit = integer(params, "limit", 1, 100) ?? 30, offset = integer(params, "offset", 0) ?? 0;
+  const pagesOnly = choice(params, "pages", ["1"]) === "1";
+  function list<T extends object, R = T>(
+    name:
+      | "AdminGroups"
+      | "AdminSessions"
+      | "AdminRuns"
+      | "AdminUsage"
+      | "AdminDownloads"
+      | "AdminGallery",
+    args: (number | string | null)[],
+    format?: (row: T) => R,
+  ) {
+    if (pagesOnly) {
+      const { total } = db.get<{ total: number }>(SQL[`${name}Count`], ...args)!;
+      return { pages: Math.ceil(total / limit) };
+    }
+    const rows = db.all<T>(SQL[name], ...args, limit + 1, offset);
+    return page<T | R>(format ? rows.map(format) : rows, limit);
+  }
   switch (path) {
     case "groups":
       stats.flush();
-      return page(
-        knownGroups(
-          db,
+      return list(
+        "AdminGroups",
+        groupParams(
           config,
           null,
           textParam(params, "q") ?? "",
-          limit + 1,
-          offset,
           now,
           choice(params, "ai", ["1", "0"]) === "1",
         ),
-        limit,
+        groupInfo,
       );
-    case "sessions": {
-      const rows = db.all<SessionEntry>(
-        SQL.AdminSessions,
+    case "sessions":
+      return list("AdminSessions", [
         now,
         integer(params, "chatId"),
         integer(params, "topicId", 0),
         integer(params, "sessionId", 1),
-        limit + 1,
-        offset,
-      );
-      return page(rows.map((row) => ({ ...row, suspended: row.suspended === 1 })), limit);
-    }
+      ], (row: SessionEntry) => ({ ...row, suspended: row.suspended === 1 }));
     case "runs": {
       const date = dateParam(params, "date");
-      const rows = db.all<RunEntry>(
-        SQL.AdminRuns,
-        now,
-        JSON.stringify(config.aiChats),
-        integer(params, "chatId"),
-        integer(params, "sessionId", 1),
-        choice(params, "status", STATUSES),
-        date === null ? null : date * DAY - REPORT_OFFSET,
-        integer(params, "runId", 1),
-        limit + 1,
-        offset,
-      );
-      return page(
-        rows.map((row) => ({
+      return list(
+        "AdminRuns",
+        [
+          now,
+          JSON.stringify(config.aiChats),
+          integer(params, "chatId"),
+          integer(params, "sessionId", 1),
+          choice(params, "status", STATUSES),
+          date === null ? null : date * DAY - REPORT_OFFSET,
+          integer(params, "runId", 1),
+        ],
+        (row: RunEntry) => ({
           ...row,
           recoverable: row.recoverable === 1,
-          errorSummary: ERROR_SUMMARIES[String(row.status)] ?? null,
-        })),
-        limit,
+          errorSummary: ERROR_SUMMARIES[row.status] ?? null,
+        }),
       );
     }
     case "usage": {
       const end = dateParam(params, "to") ?? today;
       const start = dateParam(params, "from") ?? end - 6;
       if (end < start) throw new RangeError("from");
-      return page(
-        db.all<UsageEntry>(
-          SQL.AdminUsage,
-          choice(params, "groupBy", ["date", "chat", "model", "provider"]) ?? "date",
-          start * DAY - REPORT_OFFSET,
-          (end + 1) * DAY - REPORT_OFFSET,
-          integer(params, "chatId"),
-          textParam(params, "provider"),
-          textParam(params, "model"),
-          limit + 1,
-          offset,
-        ),
-        limit,
-      );
+      return list<UsageEntry>("AdminUsage", [
+        choice(params, "groupBy", ["date", "chat", "model", "provider"]) ?? "date",
+        start * DAY - REPORT_OFFSET,
+        (end + 1) * DAY - REPORT_OFFSET,
+        integer(params, "chatId"),
+        textParam(params, "provider"),
+        textParam(params, "model"),
+      ]);
     }
     case "downloads": {
       const type = choice(params, "type", ["video", "audio"]);
-      const rows = db.all<DownloadEntry>(
-        SQL.AdminDownloads,
+      return list("AdminDownloads", [
         type === null ? null : Number(type === "audio"),
         textParam(params, "q") ?? "",
-        limit + 1,
-        offset,
-      );
-      return page(rows.map((row) => ({ ...row, audioOnly: row.audioOnly === 1 })), limit);
+      ], (row: DownloadEntry) => ({ ...row, audioOnly: row.audioOnly === 1 }));
     }
     case "gallery": {
       const min = integer(params, "min", -1, 7) ?? 0, max = integer(params, "max", -1, 7) ?? 7;
       if (min > max) throw new RangeError("min");
-      return page(db.all<GalleryEntry>(SQL.AdminGallery, min, max, limit + 1, offset), limit);
+      return list<GalleryEntry>("AdminGallery", [min, max]);
     }
     default:
       return undefined;

@@ -189,7 +189,13 @@ export function adminHandler(options: AdminOptions) {
           const file = await telegram.getFile(fileId, signal);
           const bytes = await telegram.downloadFile(file, signal);
           return new Response(new Blob([Uint8Array.from(bytes)], { type: "image/jpeg" }), {
-            headers: { ...headers, "content-type": "image/jpeg" },
+            headers: {
+              ...headers,
+              "content-type": "image/jpeg",
+              ...(action === "image"
+                ? { "cache-control": "private, max-age=31536000, immutable", vary: "Authorization" }
+                : {}),
+            },
           });
         }
         const value = adminRead(action, searchParams, db, config, stats, now);

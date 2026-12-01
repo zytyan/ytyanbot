@@ -24,6 +24,7 @@ import {
   PageButtons,
   query,
   Subhead,
+  tg,
   useAction,
   useData,
   Values,
@@ -76,7 +77,7 @@ export function Downloads() {
                 ))
                 : <Empty />}
             </Box>
-            <PageButtons offset={offset} data={d} update={setOffset} />
+            <PageButtons path={state.path} offset={offset} data={d} update={setOffset} />
           </>
         )}
       </Load>
@@ -124,8 +125,30 @@ async function fillMetadata(item, image) {
     body: { id: item.id, width, height, themeColor },
   });
 }
+async function galleryImage(id, signal, retry) {
+  const path = query("image", { id });
+  const owner = tg?.initDataUnsafe?.user?.id;
+  // The gallery list is authenticated on every visit. Keep saved bytes scoped to this account
+  // while allowing a fresh Telegram login to reuse the same FileUniqueId.
+  const key = "/api/" + path;
+  let storage;
+  if (Number.isSafeInteger(owner)) {
+    try {
+      storage = await globalThis.caches?.open("ytyan-gallery-v1-" + owner);
+      const hit = !retry && await storage?.match(key);
+      if (hit) return { blob: await hit.blob() };
+    } catch { /* Private webviews may only provide the HTTP cache. */ }
+  }
+  const blob = await api(path, { signal, binary: true, cache: retry ? "reload" : "default" });
+  return {
+    blob,
+    save: storage ? () => storage.put(key, new Response(blob)).catch(() => {}) : null,
+  };
+}
+
 function Photo({ item, selecting, selected, toggle, busy }) {
   const card = useRef(null);
+  const saveImage = useRef(null);
   const [image, setImage] = useState("");
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -135,11 +158,9 @@ function Photo({ item, selecting, selected, toggle, busy }) {
     let local;
     async function load() {
       try {
-        const blob = await api(query("image", { id: item.id }), {
-          binary: true,
-          signal: ctl.signal,
-        });
+        const { blob, save } = await galleryImage(item.id, ctl.signal, attempt > 0);
         if (!ctl.signal.aborted) {
+          saveImage.current = save;
           local = URL.createObjectURL(blob);
           setImage(local);
         }
@@ -220,6 +241,8 @@ function Photo({ item, selecting, selected, toggle, busy }) {
               alt="图库图片"
               decoding="async"
               onLoad={(e) => {
+                saveImage.current?.();
+                saveImage.current = null;
                 fillMetadata(item, e.currentTarget).catch(() => {});
               }}
               onError={() => setFailed(true)}
@@ -418,6 +441,7 @@ export function Gallery({ onBack }) {
               )
               : <Empty />}
             <PageButtons
+              path={state.path}
               offset={offset}
               data={d}
               update={(value) => {

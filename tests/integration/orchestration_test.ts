@@ -35,6 +35,7 @@ Deno.test("Replies to this bot trigger AI after traditional commands; facts rema
       sent.push(message);
       return Promise.resolve(Response.json({ ok: true, result: message }));
     }
+    if (url.endsWith(":countTokens")) return Promise.resolve(Response.json({ totalTokens: 10 }));
     modelCalls++;
     lastBody = JSON.parse(String(options?.body));
     assertEquals(
@@ -58,10 +59,10 @@ Deno.test("Replies to this bot trigger AI after traditional commands; facts rema
   };
   try {
     const cfg = parseConfig(
-      `database-path: ${temporary.path}\nbot-token: fake\nai-chats: [-100]\ncliproxyapi-key: fake\n`,
+      `database-path: ${temporary.path}\nbot-token: fake\nai-chats: [-100]\ngemini-key: fake\ngemini-explicit-cache: true\n`,
     );
     temporary.db.run(
-      "INSERT INTO ai_chat_settings VALUES(-100,'cliproxyapi','gemini-3.8-flash-high',0,1)",
+      "INSERT INTO ai_chat_settings VALUES(-100,'gemini','gemini-3.8-flash',0,1)",
     );
     const app = await createApplication(
       temporary.db,

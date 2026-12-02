@@ -6,7 +6,7 @@ import { systemClock } from "../shared/types.ts";
 import type { AiRepository, PendingAiMessage, RunRow, StoredAiMessage } from "./repository.ts";
 import type { AiMessage, AiRequest, AiResult, AiSession } from "./types.ts";
 import { linkedGeminiInteraction } from "./messages.ts";
-import { supportsImages } from "./types.ts";
+import { CPA_PAUSED, supportsImages } from "./types.ts";
 import { factText, type TraditionalFact } from "../interaction.ts";
 import { logger } from "../logging.ts";
 import { startTyping } from "../telegram/typing.ts";
@@ -295,7 +295,7 @@ export class AiService {
     suspended: () => boolean,
   ): Promise<void> {
     if (suspended()) return;
-    const session = this.repository.getSession(initialSession.id) ?? initialSession;
+    let session = this.repository.getSession(initialSession.id) ?? initialSession;
     traceTags({ provider: session.provider, model: session.model });
     const existing = this.repository.getRunByRequest(
       session.id,
@@ -357,6 +357,9 @@ export class AiService {
       result = storedResult(run);
     } else {
       try {
+        if (run.provider === "cliproxyapi") throw new Error(CPA_PAUSED);
+        session = this.repository.resolvePendingSession(run, now);
+        traceTags({ provider: session.provider, model: session.model });
         const stored = latencySyncStage(
           "ai.history.sql",
           () => this.repository.loadMessages(session.id, true),
@@ -466,6 +469,8 @@ export class AiService {
           incoming.chatId,
           error instanceof HistoricalMediaUnavailable
             ? error.message
+            : run.provider === "cliproxyapi"
+            ? CPA_PAUSED
             : "AI 请求失败，请稍后重新发起请求。",
           {
             reply_parameters: { message_id: incoming.messageId },

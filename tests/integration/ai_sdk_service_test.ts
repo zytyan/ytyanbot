@@ -57,12 +57,16 @@ Deno.test("SDK result survives Telegram failure; redelivery neither calls model 
   const temporary = await temporaryDatabase();
   try {
     const repository = new AiRepository(temporary.db);
-    repository.setChatModel(-100, "cliproxyapi", "gemini-3.8-flash-high", 1);
+    repository.setChatModel(-100, "gemini", "gemini-3.7-flash", 1);
     const config = parseConfig(
-      `database-path: ${temporary.path}\nai-chats: [-100]\ncliproxyapi-key: mock-key\n`,
+      `database-path: ${temporary.path}\nai-chats: [-100]\ngemini-key: mock-key\ngemini-explicit-cache: true\n`,
     );
     let providerCalls = 0;
-    const generate = createAiGenerator(() => config, () => {
+    const generate = createAiGenerator(() => config, (url) => {
+      assertEquals(
+        String(url),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      );
       const pending = temporary.db.get<{ status: string }>(
         "SELECT status FROM ai_runs ORDER BY id DESC LIMIT 1",
       );
@@ -124,8 +128,8 @@ Deno.test("SDK result survives Telegram failure; redelivery neither calls model 
         "SELECT provider,model,SUM(input_tokens) AS total_input_tokens,SUM(output_tokens) AS total_output_tokens,SUM(cached_input_tokens) AS total_cached_input_tokens FROM ai_runs",
       ),
       {
-        provider: "cliproxyapi",
-        model: "gemini-3.8-flash-high",
+        provider: "gemini",
+        model: "gemini-3.8-flash",
         total_input_tokens: 11,
         total_output_tokens: 5,
         total_cached_input_tokens: 4,
@@ -136,7 +140,15 @@ Deno.test("SDK result survives Telegram failure; redelivery neither calls model 
       message_id: 10,
       allow_sending_without_reply: true,
     });
-    assertEquals(repository.findSessionByMessage(-100, 100)?.provider, "cliproxyapi");
+    assertEquals(repository.findSessionByMessage(-100, 100)?.provider, "gemini");
+    repository.setSessionModel(1, "cliproxyapi", "claude-opus-5-5-high", 4);
+    await assertRejects(
+      () => service.handle({ ...incoming, messageId: 11, text: "@bot @1" }),
+      Error,
+      "CPA 模型已暂停",
+    );
+    assertEquals(providerCalls, 1);
+    assertEquals(repository.runForRequest(-100, 11)?.status, "model_failed");
   } finally {
     await temporary.close();
   }

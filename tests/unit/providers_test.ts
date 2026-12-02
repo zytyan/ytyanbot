@@ -38,7 +38,6 @@ const request = (messages: AiMessage[], overrides: Partial<AiRequest> = {}): AiR
   allowCodeExecution: true,
   explicitCache: false,
   state: {},
-  ...(overrides.provider === "cliproxyapi" ? { model: "gemini-3.8-flash-high" } : {}),
   ...overrides,
 });
 const config = parseConfig(`
@@ -171,135 +170,30 @@ Deno.test("DeepSeek vision receives images while text-only selection does not", 
   assertEquals(mock.calls.length, 2);
 });
 
-for (
-  const geminiModel of [
-    "gemini-3.8-flash-high",
-    "gemini-4-hydrogen-xhigh",
-    "gemini-4-argon-high",
-    "gemini-4-neon-xhigh",
-  ]
-) {
-  Deno.test(`CLIProxyAPI ${geminiModel} uses native route and cannot leak official credentials/cache/state`, async () => {
-    const mock = intercepted(() => json(nativeResponse()));
-    const first = await mock.generate(request([user()], {
-      provider: "cliproxyapi",
-      model: geminiModel,
-      explicitCache: true,
-      state: {
-        geminiInteractionId: "official-id",
-        geminiCacheName: "cachedContents/official",
-        geminiCacheExpireTime: 4_000_000_000,
-      },
-    }));
-    assertEquals(
-      mock.calls[0]!.url,
-      `https://cpa.example/v1beta/models/${geminiModel}:generateContent`,
-    );
-    assertEquals(mock.calls[0]!.headers.get("x-goog-api-key"), "mock-cpa");
-    const thinkingConfig = (mock.calls[0]!.body.generationConfig as {
-      thinkingConfig: Record<string, unknown>;
-    }).thinkingConfig;
-    assertEquals(
-      thinkingConfig.thinkingLevel,
-      geminiModel === "gemini-4-neon-xhigh" ? "medium" : undefined,
-    );
-    assert(!JSON.stringify(mock.calls[0]!.body).includes("official"));
-    assertEquals(first.state, {});
-    assertEquals(first.thoughtSignature, "AQID");
-    assertEquals(first.usage, {
-      inputTokens: 11,
-      cachedInputTokens: 4,
-      outputTokens: 5,
-      thinkingTokens: 2,
-    });
-    assertEquals(JSON.parse(decoder.decode(first.raw)), nativeResponse());
-    await mock.generate(
-      request([user(), assistant(first), user({ messageId: 3 })], {
-        provider: "cliproxyapi",
-        model: geminiModel,
-      }),
-    );
-    const contents = mock.calls[1]!.body.contents as { parts: Record<string, unknown>[] }[];
-    assertEquals(contents[1]!.parts[0]!.thoughtSignature, "AQID");
-    assertEquals(mock.calls.length, 2);
-  });
-}
-
-for (const claudeModel of ["claude-sonnet-4-6", "claude-opus-5-5-high"]) {
-  Deno.test(`CPA ${claudeModel} uses Claude Messages with isolated state, images, signed replay and usage`, async () => {
-    const wire = {
-      id: "msg-cpa",
-      type: "message",
-      role: "assistant",
-      model: claudeModel,
-      content: [
-        { type: "thinking", thinking: "reasoning", signature: "cpa-signature" },
-        { type: "text", text: "Sonnet answer" },
-      ],
-      stop_reason: "end_turn",
-      stop_sequence: null,
-      usage: { input_tokens: 12, output_tokens: 7, cache_read_input_tokens: 4 },
-    };
-    const mock = intercepted(() => json(wire));
-    const photo = user({
-      media: [{ kind: "image", mimeType: "image/png", bytes: new Uint8Array([1, 2, 3]) }],
-    });
-    const selection = { provider: "cliproxyapi" as const, model: claudeModel };
-    const first = await mock.generate(request([photo], {
-      ...selection,
-      explicitCache: true,
-      state: { geminiInteractionId: "official", geminiCacheName: "cachedContents/official" },
-    }));
-    const call = mock.calls[0]!;
-    assertEquals(call.url, "https://cpa.example/v1/messages");
-    assertEquals(call.headers.get("x-api-key"), "mock-cpa");
-    assertEquals(call.headers.get("authorization"), "Bearer mock-cpa");
-    assertEquals(call.headers.get("x-goog-api-key"), null);
-    assertEquals(call.body.model, claudeModel);
-    assertEquals(call.body.tools, undefined);
-    assert(!JSON.stringify(call.body).includes("official"));
-    assert(JSON.stringify(call.body.messages).includes('"type":"image"'));
-    assertEquals(first.displayText, "Sonnet answer");
-    assertEquals(first.state, {});
-    assertEquals(first.usage.inputTokens, 16);
-    assertEquals(first.usage.outputTokens, 7);
-    assertEquals(first.usage.cachedInputTokens, 4);
-    const payload = JSON.parse(decoder.decode(first.assistantPayload));
-    assertEquals(payload.provider, "cliproxyapi");
-    assertEquals(payload.mode, "anthropic");
-    assertEquals(payload.native, wire.content);
-    await mock.generate(request([photo, assistant(first), user({ messageId: 3 })], selection));
-    assert(JSON.stringify(mock.calls[1]!.body.messages).includes("cpa-signature"));
-    assertEquals(mock.calls.length, 2);
-  });
-}
-
-Deno.test("CPA rejects removed and unlisted models before any provider request", async () => {
+Deno.test("paused CPA and archived Sub2API models make zero API requests", async () => {
   const mock = intercepted(() => json(nativeResponse()));
-  await assertRejects(
-    () =>
-      mock.generate(request([user()], {
-        provider: "cliproxyapi",
-        model: "gemini-3.7-flash",
-      })),
-    Error,
-    "unsupported CLIProxyAPI model",
-  );
-  await assertRejects(
-    () =>
-      mock.generate(request([user()], {
-        provider: "sub2api" as AiRequest["provider"],
-      })),
-    Error,
-    "unsupported AI provider",
-  );
-  for (const model of ["gemini-4-hydrogen", "gemini-4-argon"]) {
+  for (
+    const model of [
+      "claude-sonnet-4-6",
+      "claude-opus-5-5-high",
+      "gemini-3.8-flash-high",
+      "gemini-4-hydrogen-xhigh",
+      "gemini-4-argon-high",
+      "gemini-4-neon-xhigh",
+      "unknown",
+    ]
+  ) {
     await assertRejects(
       () => mock.generate(request([user()], { provider: "cliproxyapi", model })),
       Error,
-      "unsupported CLIProxyAPI model",
+      "CPA 模型已暂停",
     );
   }
+  await assertRejects(
+    () => mock.generate(request([user()], { provider: "sub2api" as AiRequest["provider"] })),
+    Error,
+    "unsupported AI provider",
+  );
   assertEquals(mock.calls.length, 0);
 });
 
@@ -377,12 +271,13 @@ Deno.test("Native legacy payloads replay exactly, including unknown signed tool 
       user({
         role: "model",
         messageId: 2,
+        sentAt: Math.floor(Date.now() / 1000),
         text: "old",
         assistantPayloadFormat: "gemini-content-v1",
         assistantPayload: encoder.encode(JSON.stringify(native)),
       }),
       user({ messageId: 3 }),
-    ], { provider: "cliproxyapi", model: "gemini-3.8-flash-high" }),
+    ], { explicitCache: true, model: "gemini-3.8-flash" }),
   );
   assertEquals((mock.calls[0]!.body.contents as unknown[])[1], native);
 });
@@ -467,8 +362,8 @@ Deno.test("Transient errors have five bounded attempts and cancellation/missing 
   assertEquals(mock.calls.length, 5);
   await assertRejects(
     () =>
-      createAiGenerator(() => ({ ...config, cliproxyapiKey: "" }))(
-        request([user()], { provider: "cliproxyapi" }),
+      createAiGenerator(() => ({ ...config, geminiKey: "" }))(
+        request([user()], { explicitCache: true }),
       ),
     Error,
     "API Key 未配置",
@@ -487,7 +382,7 @@ Deno.test("Corrupt legacy payload is rejected rather than dropping its signature
           assistantPayload: encoder.encode("{bad"),
         }),
         user({ messageId: 3 }),
-      ], { provider: "cliproxyapi" }),
+      ], { explicitCache: true }),
     )
   );
   assertEquals(mock.calls.length, 0);
@@ -498,14 +393,14 @@ Deno.test("transient recovery returns successful usage once and terminal errors 
     const mock = intercepted((_call, index) =>
       index === 1 ? json({ error: { message: "temporary" } }, status) : json(nativeResponse())
     );
-    const result = await mock.generate(request([user()], { provider: "cliproxyapi" }));
+    const result = await mock.generate(request([user()], { explicitCache: true }));
     assertEquals(mock.calls.length, 2);
     assertEquals(result.usage.inputTokens, 11);
     assertEquals(result.usage.outputTokens, 5);
   }
   for (const status of [400, 401, 403, 404]) {
     const mock = intercepted(() => json({ error: { message: "terminal" } }, status));
-    await assertRejects(() => mock.generate(request([user()], { provider: "cliproxyapi" })));
+    await assertRejects(() => mock.generate(request([user()], { explicitCache: true })));
     assertEquals(mock.calls.length, 1);
   }
 });
@@ -522,7 +417,7 @@ Deno.test("cancelling retry backoff sends no further generation attempts", async
     return Promise.reject(signal!.reason);
   });
   await assertRejects(
-    () => generate(request([user()], { provider: "cliproxyapi", signal: abort.signal })),
+    () => generate(request([user()], { explicitCache: true, signal: abort.signal })),
     Error,
     "cancelled during backoff",
   );
@@ -543,7 +438,7 @@ Deno.test("native Gemini usage includes tool-use prompts and adds reasoning only
       },
     })
   );
-  const result = await mock.generate(request([user()], { provider: "cliproxyapi" }));
+  const result = await mock.generate(request([user()], { explicitCache: true }));
   assertEquals(result.usage.inputTokens, 9404);
   assertEquals(result.usage.outputTokens, 588);
   assertEquals(result.usage.thinkingTokens, 305);
@@ -566,13 +461,17 @@ Deno.test("SDK round-trips Gemini provider-executed code results without local t
   };
   const mock = intercepted(() => json(wire));
   const first = await mock.generate(
-    request([user()], { provider: "cliproxyapi", model: "gemini-3.8-flash-high" }),
+    request([user()], { explicitCache: true, model: "gemini-3.8-flash" }),
   );
   assertEquals(mock.calls.length, 1);
   await mock.generate(
-    request([user(), assistant(first), user({ messageId: 3 })], {
-      provider: "cliproxyapi",
-      model: "gemini-3.8-flash-high",
+    request([
+      user(),
+      { ...assistant(first), sentAt: Math.floor(Date.now() / 1000) },
+      user({ messageId: 3 }),
+    ], {
+      explicitCache: true,
+      model: "gemini-3.8-flash",
     }),
   );
   const contents = mock.calls[1]!.body.contents as { parts: Record<string, unknown>[] }[];
@@ -596,7 +495,7 @@ Deno.test("Provider response bytes are retained verbatim, not reconstructed from
     () => config,
     () => Promise.resolve(new Response(raw, { headers: { "content-type": "application/json" } })),
   );
-  const result = await generate(request([user()], { provider: "cliproxyapi" }));
+  const result = await generate(request([user()], { explicitCache: true }));
   assertEquals(decoder.decode(result.raw), raw);
 });
 
@@ -606,7 +505,7 @@ Deno.test("Gemini safety block still retains raw response, reason and billable u
     usageMetadata: { promptTokenCount: 11 },
   };
   const mock = intercepted(() => json(wire));
-  const result = await mock.generate(request([user()], { provider: "cliproxyapi" }));
+  const result = await mock.generate(request([user()], { explicitCache: true }));
   assertEquals(result.displayText, "");
   assertEquals(result.feedback, "SAFETY");
   assertEquals(result.usage.inputTokens, 11);
@@ -625,56 +524,28 @@ Deno.test("Cancellation during provider call aborts the request without a retry"
     });
   });
   await assertRejects(
-    () => generate(request([user()], { provider: "cliproxyapi", signal: abort.signal })),
+    () => generate(request([user()], { explicitCache: true, signal: abort.signal })),
     Error,
     "cancelled in flight",
   );
   assertEquals(calls, 1);
 });
 
-Deno.test("Model callbacks distinguish equal model names and stay below Telegram's byte limit", () => {
-  assertEquals(parseModelCallback("aimodel3:9:11")?.option.model, "claude-opus-5-5-high");
-  assertEquals(parseModelCallback("aimodel3:9:12")?.option, {
-    model: "gemini-4-hydrogen-xhigh",
-    label: "Gemini 4 Hydrogen XHigh（CPA）",
-    provider: "cliproxyapi",
+Deno.test("model callbacks reserve retired slots and fit Telegram's byte limit", () => {
+  for (const index of [0, 2, 8, 9, 11, 12, 13, 14]) {
+    assertEquals(parseModelCallback(`aimodel3:9:${index}`), undefined);
+  }
+  assertEquals(parseModelCallback("aimodel3:9:17")?.option, {
+    model: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash",
+    provider: "gemini",
   });
-  assertEquals(parseModelCallback("aimodel3:9:13")?.option, {
-    model: "gemini-4-argon-high",
-    label: "Gemini 4 Argon High（CPA）",
-    provider: "cliproxyapi",
-  });
-  assertEquals(parseModelCallback("aimodel3:9:14")?.option, {
-    model: "gemini-4-neon-xhigh",
-    label: "Gemini 4 Neon Medium（CPA）",
-    provider: "cliproxyapi",
-  });
-  assertEquals(MODEL_OPTIONS[2], undefined);
-  assertEquals(parseModelCallback("aimodel3:9:2"), undefined);
   MODEL_OPTIONS.forEach((option, index) => {
     if (!option) return;
     const data = `aimodel3:9007199254740991:${index}`;
     assert(encoder.encode(data).length <= 64);
     assertEquals(parseModelCallback(data), { sessionId: Number.MAX_SAFE_INTEGER, option });
   });
-  const official = MODEL_OPTIONS.findIndex((m) =>
-    m?.model === "gemini-3.7-flash" && m.provider === "gemini"
-  );
-  const proxy = MODEL_OPTIONS.findIndex((m) =>
-    m?.model === "gemini-3.8-flash-high" && m.provider === "cliproxyapi"
-  );
-  assert(official >= 0 && proxy >= 0 && official !== proxy);
-  assertEquals(
-    MODEL_OPTIONS.filter((m) => m?.provider === "cliproxyapi").map((m) => [m!.model, m!.label]),
-    [
-      ["claude-sonnet-4-6", "Claude Sonnet 4.6（CPA）"],
-      ["gemini-3.8-flash-high", "Gemini 3.8 Flash（CPA）"],
-      ["claude-opus-5-5-high", "Claude Opus 5.5（CPA）"],
-      ["gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen XHigh（CPA）"],
-      ["gemini-4-argon-high", "Gemini 4 Argon High（CPA）"],
-      ["gemini-4-neon-xhigh", "Gemini 4 Neon Medium（CPA）"],
-    ],
-  );
   [
     "aimodel:0:gemini-3.8-flash-high",
     "aimodel2:0:1",

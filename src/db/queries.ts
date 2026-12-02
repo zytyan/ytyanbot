@@ -114,6 +114,11 @@ export const SQL = {
     "SELECT file_id,bot_rate,gallery_rate AS user_rate,user_rating_sum,rate_user_count\nFROM saved_pics WHERE file_uid=?;",
   "GalleryVoteState":
     "SELECT p.gallery_rate AS effective,r.rating FROM saved_pics p\nLEFT JOIN saved_pics_rating r ON r.file_uid=p.file_uid AND r.user_id=?2 WHERE p.file_uid=?1;",
+  "SetSessionModel":
+    "UPDATE ai_sessions SET provider=?,model=?,history_rebuild_lossy=1,updated_at=? WHERE id=?;",
+  "ClearSessionProviderState": "DELETE FROM ai_session_provider_state WHERE session_id=?;",
+  "RedirectPendingGeminiRuns":
+    "UPDATE ai_runs SET model=? WHERE session_id=? AND provider='gemini' AND model=? AND status='pending';",
   "AdminGroupsCount":
     "SELECT count(*) AS total FROM (\nWITH known(id) AS (\n  SELECT value FROM json_each(?1) UNION SELECT chat_id FROM group_directory\n  UNION SELECT id FROM chat_cfg UNION SELECT chat_id FROM ai_sessions UNION SELECT chat_id FROM chat_stat_daily\n  UNION SELECT chat_id FROM ai_chat_settings UNION SELECT chat_id FROM ai_system_prompts UNION SELECT chat_id FROM ai_group_prompts\n), named AS (\n  SELECT k.id, coalesce(nullif(g.title,''),(SELECT s.chat_name FROM ai_sessions s\n    WHERE s.chat_id=k.id AND length(trim(s.chat_name))>0 ORDER BY updated_at DESC,id DESC LIMIT 1),\n    cast(k.id AS text)) AS name, g.avatar_unique_id IS NOT NULL AS hasAvatar,\n    k.id IN (SELECT value FROM json_each(?4)) AS aiEnabled,\n    coalesce(d.message_count,0) AS yesterdayMessages\n  FROM known k LEFT JOIN group_directory g ON g.chat_id=k.id\n  LEFT JOIN chat_cfg cfg ON cfg.id=k.id\n  LEFT JOIN chat_stat_daily d ON d.chat_id=k.id AND d.stat_date=cast((?5+coalesce(cfg.timezone,28800))/86400 AS integer)-1\n  WHERE (k.id=?2 OR (?2 IS NULL AND k.id<0 AND coalesce(g.is_group,1)=1))\n)\nSELECT * FROM named WHERE (instr(lower(name),lower(?3))>0 OR instr(cast(id AS text),?3)>0)\nAND (?6=0 OR aiEnabled=1)\n);",
   "AdminSessionsCount":

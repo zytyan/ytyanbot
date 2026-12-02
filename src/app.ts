@@ -12,7 +12,7 @@ import {
   type IncomingMedia,
 } from "./ai/service.ts";
 import { createAiGenerator } from "./ai/providers.ts";
-import { type AiProviderName, MODEL_OPTIONS, parseModelCallback } from "./ai/types.ts";
+import { activeModel, type AiProviderName, MODEL_OPTIONS, parseModelCallback } from "./ai/types.ts";
 import { TelegramMediaStore } from "./ai/media_store.ts";
 import type { ConfigStore } from "./config.ts";
 import type { MainDatabase } from "./db/database.ts";
@@ -237,7 +237,9 @@ function modelKeyboard(
         ) === index
       ).map(({ option, index }) => [{
         text: `${
-          option.model === current && option.provider === provider ? "✅ " : ""
+          option.model === activeModel(provider, current) && option.provider === provider
+            ? "✅ "
+            : ""
         }${option.label}`,
         callback_data: `aimodel3:${sessionId}:${index}`,
       }]),
@@ -1006,12 +1008,6 @@ export async function createApplication(
       const { model, provider } = option;
       if (option.provider === "deepseek" && !configs.value.deepSeekKey) {
         return await ctx.answerCallbackQuery({ text: "DeepSeek API Key 未配置", show_alert: true });
-      }
-      if (provider === "cliproxyapi" && !configs.value.cliproxyapiKey) {
-        return await ctx.answerCallbackQuery({
-          text: "CLIProxyAPI API Key 未配置",
-          show_alert: true,
-        });
       }
       if (provider === "gemini" && !configs.value.geminiKey) {
         return await ctx.answerCallbackQuery({ text: "Gemini API Key 未配置", show_alert: true });

@@ -12,7 +12,7 @@ import { FakeTelegram, temporaryDatabase } from "./helpers.ts";
 Deno.test("owner API rejects outsiders everywhere and applies scoped settings to running services", async () => {
   const { db, close } = await temporaryDatabase();
   const config = parseConfig(
-    "database-path: unused\nbot-token: test\ngod: 123\nmy-chats: [-100, -200]\nai-chats: [-100]\ngemini-key: test",
+    "database-path: unused\nbot-token: test\ngod: 123\nmy-chats: [-100, -200]\nai-chats: [-100]\ngemini-key: test\ncliproxyapi-key: test",
   );
   const repo = new AiRepository(db), stats = new StatsService(db), tg = new FakeTelegram();
   const ai = new AiService(
@@ -110,6 +110,14 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
       provider: "gemini",
       model: "previous",
     });
+    assertEquals(
+      (await call("model", {
+        chatId: -100,
+        provider: "cliproxyapi",
+        model: "gemini-4-neon-xhigh",
+      })).status,
+      400,
+    );
     const model = group.models[0];
     assertEquals((await call("model", { chatId: -200, sessionId: s.id, ...model })).status, 404);
     assertEquals((await call("model", { chatId: -100, sessionId: s.id, ...model })).status, 200);

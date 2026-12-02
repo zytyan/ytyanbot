@@ -75,17 +75,22 @@ export YTYAN_CONFIG_FILE=/opt/tgbots/ytyanbot/run/test-config.yaml
 `GEMINI_API_KEY` 或 `gemini-key` 直连 Google 官方 Gemini API。两者优先走 Interactions， 使用 `low`
 思考等级和 Google 隐式缓存。
 
-CLIProxyAPI 提供 `Claude Sonnet 4.6（CPA）`（`claude-sonnet-4-6`）、
-`Claude Opus 5.5（CPA）`（`claude-opus-5-5-high`）、
-`Gemini 3.8 Flash（CPA）`（`gemini-3.8-flash-high`）、
-`Gemini 4 Hydrogen XHigh（CPA）`（`gemini-4-hydrogen-xhigh`）、
-`Gemini 4 Argon High（CPA）`（`gemini-4-argon-high`）和
-`Gemini 4 Neon Medium（CPA）`（`gemini-4-neon-xhigh`，显式发送 Medium 思考等级）。配置独立的
-`cliproxyapi-key` 和 `cliproxyapi-base-url`（服务根地址，默认 `http://127.0.0.1:8317`，不含 `/v1` 或
-`/v1beta`）；Claude 使用 `/v1/messages`，Gemini 使用
-`/v1beta/models/...:generateContent`，不复用官方 Gemini 缓存或 Interactions。旧模型菜单需要重新使用
-`/model` 打开。历史 Sub2API 数据保留， 旧会话需先切换到可用模型再继续。代理中的模型 ID/别名需与上述
-ID 一致。
+2026-12-02 核对了 Google 官方生成接口。机器人按下表将已重定向的官方模型 ID 换为目标 ID。
+聊天默认选择即时生效，已有会话在下次生成时重建模型状态。历史请求、已生成回复和用量保留原模型记录。
+
+| 旧官方模型 ID      | 直接使用的模型 ID       | 生产账号 generateContent 验证 |
+| ------------------ | ----------------------- | ----------------------------- |
+| `gemini-3.7-flash` | `gemini-3.8-flash`      | 旧 ID 返回目标 ID             |
+| `gemini-3.5-flash` | `gemini-3.6-flash`      | 旧 ID 返回目标 ID             |
+| `gemini-2.5-pro`   | `gemini-3.8-flash`      | 旧 ID 返回 404，目标 ID 成功  |
+| `gemini-2.5-flash` | `gemini-3.5-flash-lite` | 旧 ID 返回 404，目标 ID 成功  |
+
+旧会话中的 `gemini-3.1-flash-lite`、默认的 `gemini-3-flash-preview` 和官方 Gemini 4
+Argon、Carbon、Neon、Hydrogen 实测均返回所请求的 ID。
+[Google 模型退役表](https://aistudio.google.com/docs/deprecations)和[12 月 1 日更新](https://aistudio.google.com/docs/changelog#12-01-2026)列出了相关路由。
+
+CPA（CLIProxyAPI）全部模型暂时下线。管理员可用 `/model` 更改聊天默认模型，或回复原会话消息使用
+`/model` 切换单个会话。旧 CPA 按钮失效，已生成的回复仍可重发。
 
 `gemini-explicit-cache: true` 的新官方会话使用原生生成；稳定上下文至少 4096 tokens、
 最近稳定消息至少五分钟前时才尝试创建 900 秒缓存。复用检查内容/提示词/模型/tools 指纹；

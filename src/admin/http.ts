@@ -89,7 +89,6 @@ function error(status: number, message: string) {
 function models(config: AppConfig) {
   const keys = {
     deepseek: config.deepSeekKey,
-    cliproxyapi: config.cliproxyapiKey,
     gemini: config.geminiKey,
   };
   return MODEL_OPTIONS.filter((option, i) =>

@@ -124,3 +124,75 @@ Deno.test("failed model inputs stay stored but are excluded from subsequent cont
     await temporary.close();
   }
 });
+
+Deno.test("official redirects update pending generation and reset model state while retaining completed runs", async () => {
+  const temporary = await temporaryDatabase();
+  try {
+    const repo = new AiRepository(temporary.db);
+    for (
+      const [oldModel, model] of [
+        ["gemini-3.7-flash", "gemini-3.8-flash"],
+        ["gemini-3.5-flash", "gemini-3.6-flash"],
+        ["gemini-2.5-pro", "gemini-3.8-flash"],
+        ["gemini-2.5-flash", "gemini-3.5-flash-lite"],
+      ] as const
+    ) {
+      repo.setChatModel(-100, "gemini", oldModel, 1);
+      assertEquals(repo.getSelection(-100).model, model);
+      const session = repo.createSession({
+        chatId: -100,
+        chatName: "group",
+        chatType: "supergroup",
+        model: oldModel,
+        provider: "gemini",
+        now: 1,
+      });
+      const begin = (messageId: number) =>
+        repo.beginRun(session.id, [{
+          message: {
+            chatId: -100,
+            messageId,
+            sentAt: 1,
+            userId: 1,
+            username: "user",
+            role: "user",
+            messageType: "text",
+            text: "question",
+            media: [],
+          },
+          mediaObjects: [],
+          contextOnly: false,
+        }], 2);
+      const previous = begin(session.id * 10);
+      repo.completeRun(previous.id, result, 3);
+      repo.deliverRun(
+        previous.id,
+        {
+          chatId: -100,
+          messageId: session.id * 10 + 1,
+          sentAt: 4,
+          userId: 99,
+          username: "bot",
+          role: "model",
+          messageType: "text",
+          text: "answer",
+          media: [],
+        },
+        result,
+        4,
+      );
+      const pending = begin(session.id * 10 + 2);
+      assertEquals(repo.loadProviderState(session.id), result.state);
+      const next = repo.resolvePendingSession(pending, 5);
+      assertEquals([next.model, next.historyRebuildLossy], [model, true]);
+      assertEquals(repo.loadProviderState(session.id), {});
+      assertEquals(repo.getRun(pending.id)?.model, model);
+      assertEquals(repo.getRun(previous.id)?.model, oldModel);
+      assertEquals(repo.getRun(previous.id)?.output_tokens, 20);
+    }
+    repo.setChatModel(-100, "cliproxyapi", "gemini-3.7-flash", 6);
+    assertEquals(repo.getSelection(-100).model, "gemini-3.7-flash");
+  } finally {
+    await temporary.close();
+  }
+});

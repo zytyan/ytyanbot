@@ -1,7 +1,7 @@
 import type { MainDatabase } from "../db/database.ts";
 import type { MediaObject } from "../shared/types.ts";
 import type { AiMessage, AiProviderName, AiResult, AiSession, ProviderState } from "./types.ts";
-import { MODEL_GEMINI_FLASH } from "./types.ts";
+import { activeModel, MODEL_GEMINI_FLASH } from "./types.ts";
 import { SQL } from "../db/queries.ts";
 
 interface SessionRow {
@@ -104,7 +104,7 @@ export class AiRepository {
     return row
       ? {
         provider: row.default_provider,
-        model: row.default_model,
+        model: activeModel(row.default_provider, row.default_model),
         showUsage: row.show_usage === 1,
       }
       : {
@@ -189,15 +189,28 @@ ORDER BY s.updated_at DESC,sm.session_id DESC LIMIT 1`,
 
   setSessionModel(sessionId: number, provider: AiProviderName, model: string, now: number): void {
     this.db.transaction(() => {
-      this.db.run(
-        `UPDATE ai_sessions SET provider=?,model=?,history_rebuild_lossy=1,updated_at=? WHERE id=?`,
-        provider,
-        model,
-        now,
-        sessionId,
-      );
-      this.db.run("DELETE FROM ai_session_provider_state WHERE session_id=?", sessionId);
+      this.#switchModel(sessionId, provider, model, now);
     });
+  }
+
+  #switchModel(id: number, provider: AiProviderName, model: string, now: number): void {
+    this.db.run(SQL.SetSessionModel, provider, model, now, id);
+    this.db.run(SQL.ClearSessionProviderState, id);
+  }
+
+  // Upgrade a live selection only when generating. Saved replies keep their original identity.
+  resolvePendingSession(run: RunRow, now: number): AiSession {
+    const target = this.getSession(run.session_id);
+    if (!target || target.provider !== run.provider || target.model !== run.model) {
+      throw new Error("AI session model changed before generation");
+    }
+    const model = activeModel(target.provider, target.model);
+    if (model === target.model) return target;
+    this.db.transaction(() => {
+      this.#switchModel(target.id, target.provider, model, now);
+      this.db.run(SQL.RedirectPendingGeminiRuns, model, target.id, target.model);
+    });
+    return { ...target, model, historyRebuildLossy: true };
   }
 
   loadProviderState(sessionId: number): ProviderState {

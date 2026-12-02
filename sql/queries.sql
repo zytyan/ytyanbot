@@ -296,3 +296,12 @@ FROM saved_pics WHERE file_uid=?;
 -- name: GalleryVoteState
 SELECT p.gallery_rate AS effective,r.rating FROM saved_pics p
 LEFT JOIN saved_pics_rating r ON r.file_uid=p.file_uid AND r.user_id=?2 WHERE p.file_uid=?1;
+
+-- name: SetSessionModel
+UPDATE ai_sessions SET provider=?,model=?,history_rebuild_lossy=1,updated_at=? WHERE id=?;
+
+-- name: ClearSessionProviderState
+DELETE FROM ai_session_provider_state WHERE session_id=?;
+
+-- name: RedirectPendingGeminiRuns
+UPDATE ai_runs SET model=? WHERE session_id=? AND provider='gemini' AND model=? AND status='pending';

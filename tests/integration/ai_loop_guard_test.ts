@@ -129,10 +129,10 @@ Deno.test("Telegram bot identity reaches the loop guard and only human AI trigge
   };
   try {
     temp.db.run(
-      "INSERT INTO ai_chat_settings VALUES(-100,'cliproxyapi','gemini-3.8-flash-high',0,1)",
+      "INSERT INTO ai_chat_settings VALUES(-100,'gemini','gemini-3.8-flash',0,1)",
     );
     const cfg = parseConfig(
-      `database-path: ${temp.path}\nbot-token: fake\nai-chats: [-100]\ncliproxyapi-key: fake\n`,
+      `database-path: ${temp.path}\nbot-token: fake\nai-chats: [-100]\ngemini-key: fake\ngemini-explicit-cache: true\n`,
     );
     const app = await createApplication(temp.db, new ConfigStore(cfg, "unused"), (bot) => {
       bot.api.config.use((_previous, method) =>

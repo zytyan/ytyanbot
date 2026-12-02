@@ -1,6 +1,3 @@
-export const MODEL_CPA_GEMINI_HYDROGEN = "gemini-4-hydrogen-xhigh";
-export const MODEL_CPA_GEMINI_ARGON = "gemini-4-argon-high";
-export const MODEL_CPA_GEMINI_NEON = "gemini-4-neon-xhigh";
 export const MODEL_GEMINI_ARGON = "gemini-4-argon";
 export const MODEL_GEMINI_CARBON = "gemini-4-carbon";
 export const MODEL_GEMINI_NEON = "gemini-4-neon";
@@ -10,8 +7,20 @@ export const MODEL_SONNET_46 = "claude-sonnet-4-6";
 export const MODEL_OPUS_55 = "claude-opus-5-5-high";
 export const isCpaClaudeModel = (model: string) =>
   model === MODEL_SONNET_46 || model === MODEL_OPUS_55;
-export const MODEL_GEMINI_38_FLASH = "gemini-3.8-flash-high";
-export const MODEL_GEMINI_37_FLASH = "gemini-3.7-flash";
+const MODEL_GEMINI_38_FLASH = "gemini-3.8-flash";
+const officialRedirects = new Map([
+  ["gemini-3.7-flash", MODEL_GEMINI_38_FLASH],
+  ["gemini-3.5-flash", "gemini-3.6-flash"],
+  ["gemini-2.5-pro", MODEL_GEMINI_38_FLASH],
+  ["gemini-2.5-flash", "gemini-3.5-flash-lite"],
+]);
+
+export function activeModel(provider: AiProviderName, model: string): string {
+  return provider === "gemini" ? officialRedirects.get(model) ?? model : model;
+}
+
+export const CPA_PAUSED =
+  "CPA 模型已暂停。请管理员使用 /model 更改聊天默认模型，或回复原会话消息使用 /model 切换该会话。";
 export const MODEL_DEEPSEEK_FLASH = "deepseek-flash";
 export const MODEL_DEEPSEEK_PRO = "deepseek-v4-pro";
 export const isRetiredDeepSeekModel = (model: string) =>
@@ -109,7 +118,7 @@ export interface AiSession {
 
 // aimodel3 callbacks use stable indexes; append new options and leave removed slots undefined.
 export const MODEL_OPTIONS = Object.freeze([
-  { model: MODEL_GEMINI_37_FLASH, label: "Gemini 3.7 Flash", provider: "gemini" as const },
+  undefined, // 0: retired Gemini 3.7 Flash callback.
   { model: MODEL_GEMINI_FLASH, label: "Gemini 3 Flash Preview", provider: "gemini" as const },
   undefined, // Retired Gemini 3.1 Flash-Lite; old callbacks must not select another model.
   {
@@ -129,31 +138,16 @@ export const MODEL_OPTIONS = Object.freeze([
   },
   { model: MODEL_GEMINI_ARGON, label: "Gemini 4 Argon", provider: "gemini" as const },
   { model: MODEL_DEEPSEEK_PRO, label: "DeepSeek V4 Pro（搜索）", provider: "deepseek" as const },
-  { model: MODEL_SONNET_46, label: "Claude Sonnet 4.6（CPA）", provider: "cliproxyapi" as const },
-  {
-    model: MODEL_GEMINI_38_FLASH,
-    label: "Gemini 3.8 Flash（CPA）",
-    provider: "cliproxyapi" as const,
-  },
+  undefined, // 8: CPA Sonnet
+  undefined, // 9: CPA Flash
   { model: MODEL_GEMINI_CARBON, label: "Gemini 4 Carbon", provider: "gemini" as const },
-  { model: MODEL_OPUS_55, label: "Claude Opus 5.5（CPA）", provider: "cliproxyapi" as const },
-  {
-    model: MODEL_CPA_GEMINI_HYDROGEN,
-    label: "Gemini 4 Hydrogen XHigh（CPA）",
-    provider: "cliproxyapi" as const,
-  },
-  {
-    model: MODEL_CPA_GEMINI_ARGON,
-    label: "Gemini 4 Argon High（CPA）",
-    provider: "cliproxyapi" as const,
-  },
-  {
-    model: MODEL_CPA_GEMINI_NEON,
-    label: "Gemini 4 Neon Medium（CPA）",
-    provider: "cliproxyapi" as const,
-  },
+  undefined, // 11: CPA Opus
+  undefined, // 12: CPA Hydrogen
+  undefined, // 13: CPA Argon
+  undefined, // 14: CPA Neon
   { model: MODEL_GEMINI_NEON, label: "Gemini 4 Neon", provider: "gemini" as const },
   { model: MODEL_GEMINI_HYDROGEN, label: "Gemini 4 Hydrogen", provider: "gemini" as const },
+  { model: MODEL_GEMINI_38_FLASH, label: "Gemini 3.8 Flash", provider: "gemini" as const },
 ]);
 
 export function supportsImages(provider: AiProviderName, model: string): boolean {

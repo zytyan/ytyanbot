@@ -5,13 +5,9 @@ import { AnthropicLanguageModel, anthropicTools } from "@ai-sdk/anthropic/intern
 import type { AppConfig } from "../config.ts";
 import type { AiRequest, AiResult, ProviderState } from "./types.ts";
 import {
-  isCpaClaudeModel,
-  MODEL_CPA_GEMINI_ARGON,
-  MODEL_CPA_GEMINI_HYDROGEN,
-  MODEL_CPA_GEMINI_NEON,
+  CPA_PAUSED,
   MODEL_DEEPSEEK_FLASH,
   MODEL_DEEPSEEK_PRO,
-  MODEL_GEMINI_38_FLASH,
   MODEL_GEMINI_ARGON,
   MODEL_GEMINI_FLASH,
   MODEL_GEMINI_HYDROGEN,
@@ -50,29 +46,13 @@ export function createAiGenerator(
         : AbortSignal.timeout(15 * 60_000),
     };
     const settings = config();
-    if (!["gemini", "cliproxyapi", "deepseek"].includes(request.provider)) {
+    if (request.provider === "cliproxyapi") throw new Error(CPA_PAUSED);
+    if (request.provider !== "gemini" && request.provider !== "deepseek") {
       throw new Error(`unsupported AI provider: ${request.provider}`);
     }
-    if (
-      request.provider === "cliproxyapi" &&
-      !isCpaClaudeModel(request.model) &&
-      ![
-        MODEL_GEMINI_38_FLASH,
-        MODEL_CPA_GEMINI_HYDROGEN,
-        MODEL_CPA_GEMINI_ARGON,
-        MODEL_CPA_GEMINI_NEON,
-      ].includes(request.model)
-    ) {
-      throw new Error(`unsupported CLIProxyAPI model: ${request.model}`);
-    }
-    const key = request.provider === "deepseek"
-      ? settings.deepSeekKey
-      : request.provider === "cliproxyapi"
-      ? settings.cliproxyapiKey
-      : settings.geminiKey;
+    const key = request.provider === "deepseek" ? settings.deepSeekKey : settings.geminiKey;
     if (!key) throw new Error(`${request.provider} API Key 未配置`);
-    const thinkingLevel = request.model === MODEL_GEMINI_ARGON ||
-        (request.provider === "cliproxyapi" && request.model === MODEL_CPA_GEMINI_NEON)
+    const thinkingLevel = request.model === MODEL_GEMINI_ARGON
       ? "medium"
       : request.model === MODEL_GEMINI_FLASH ||
           (request.provider === "gemini" &&
@@ -81,8 +61,7 @@ export function createAiGenerator(
       : undefined;
     const last = request.messages.at(-1);
     if (
-      (request.provider === "deepseek" ||
-        (request.provider === "cliproxyapi" && isCpaClaudeModel(request.model))) &&
+      request.provider === "deepseek" &&
       !last?.text &&
       (last?.messageType === "video" || last?.messageType === "animation")
     ) {
@@ -146,20 +125,14 @@ export function createAiGenerator(
       const google = createGoogle({
         apiKey: key,
         fetch: capture,
-        ...(request.provider === "cliproxyapi"
-          ? { baseURL: `${settings.cliproxyapiBaseUrl}/v1beta` }
-          : {}),
         ...(mode === "interactions" ? { headers: { "Api-Revision": "2026-05-20" } } : {}),
       });
       const deepseekNative = mode === "deepseek-anthropic";
-      const anthropic = deepseekNative || mode === "anthropic";
       // Direct exported SDK instance avoids the default factory's import-time environment reads.
-      const model = anthropic
+      const model = deepseekNative
         ? new AnthropicLanguageModel(request.model, {
-          provider: deepseekNative ? "deepseek.anthropic" : "cliproxyapi.anthropic",
-          baseURL: deepseekNative
-            ? settings.deepSeekBaseUrl.replace(/\/v1$/, "") + "/anthropic/v1"
-            : `${settings.cliproxyapiBaseUrl}/v1`,
+          provider: "deepseek.anthropic",
+          baseURL: settings.deepSeekBaseUrl.replace(/\/v1$/, "") + "/anthropic/v1",
           headers: {
             "x-api-key": key,
             authorization: `Bearer ${key}`,
@@ -189,10 +162,10 @@ export function createAiGenerator(
         maxRetries: 0,
         abortSignal: request.signal,
         include: { responseBody: true },
-        maxOutputTokens: anthropic ? 32768 : undefined,
+        maxOutputTokens: deepseekNative ? 32768 : undefined,
         tools: deepseekNative
           ? { web_search: anthropicTools.webSearch_20250305({ maxUses: 3 }) }
-          : mode === "anthropic" || mode === "deepseek" || state.geminiCacheName
+          : mode === "deepseek" || state.geminiCacheName
           ? undefined
           : {
             google_search: google.tools.googleSearch({}),
@@ -200,7 +173,7 @@ export function createAiGenerator(
               ? { code_execution: google.tools.codeExecution({}) }
               : {}),
           },
-        providerOptions: anthropic
+        providerOptions: deepseekNative
           ? undefined
           : mode === "deepseek"
           ? { deepseek: { thinking: { type: "enabled" } } }
@@ -235,7 +208,7 @@ export function createAiGenerator(
       }
       const candidates = native.candidates as { content?: Record<string, unknown> }[] | undefined;
       const choices = native.choices as { message?: Record<string, unknown> }[] | undefined;
-      const nativeAssistant = anthropic
+      const nativeAssistant = deepseekNative
         ? native.content
         : mode === "deepseek"
         ? choices?.[0]?.message
@@ -332,9 +305,6 @@ export function createAiGenerator(
           ? "deepseek-anthropic"
           : "deepseek",
       );
-    }
-    if (request.provider === "cliproxyapi") {
-      return await call(isCpaClaudeModel(request.model) ? "anthropic" : "generateContent");
     }
     const rebuildInteractions = async (): Promise<AiResult> => {
       try {

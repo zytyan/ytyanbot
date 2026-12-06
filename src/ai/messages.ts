@@ -121,19 +121,6 @@ export function modelMessages(
       previous.content.push(...message.content);
     } else merged.push(message);
   }
-  const active = merged.at(-1);
-  if (active?.role === "user" && Array.isArray(active.content) && !hasImage(active)) {
-    for (let index = merged.length - 2; index >= 0; index--) {
-      const previous = merged[index]!;
-      if (previous.role !== "user" || !Array.isArray(previous.content)) continue;
-      const imageIndex = previous.content.findLastIndex((part) =>
-        part.type === "file" && part.mediaType.startsWith("image/")
-      );
-      if (imageIndex < 0) continue;
-      active.content.push(previous.content.splice(imageIndex, 1)[0]!);
-      break;
-    }
-  }
   return merged;
 }
 

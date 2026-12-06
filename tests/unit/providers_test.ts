@@ -197,7 +197,7 @@ Deno.test("paused CPA and archived Sub2API models make zero API requests", async
   assertEquals(mock.calls.length, 0);
 });
 
-Deno.test("DeepSeek vision merges photo-followup and moves latest historical image to active user", async () => {
+Deno.test("DeepSeek vision merges adjacent photo and text but keeps images before an assistant reply", async () => {
   const mock = intercepted(() => json(deepseekResponse()));
   const photo = user({
     text: undefined,
@@ -217,8 +217,8 @@ Deno.test("DeepSeek vision merges photo-followup and moves latest historical ima
     ], vision),
   );
   const followup = mock.calls[1]!.body.messages as Record<string, unknown>[];
-  assert(!JSON.stringify(followup[1]).includes("image_url"));
-  assert(JSON.stringify(followup.at(-1)).includes("image_url"));
+  assert(JSON.stringify(followup[1]).includes("image_url"));
+  assert(!JSON.stringify(followup.at(-1)).includes("image_url"));
   assertEquals(photo.media.length, 1);
 });
 
@@ -807,6 +807,27 @@ Deno.test("latest Flash supports images and retired menu slots retain stable cal
   });
   await mock.generate(request([photo], { provider: "deepseek", model: "deepseek-flash" }));
   assert(JSON.stringify(mock.calls[0]!.body.messages).includes('"type":"image"'));
+});
+
+Deno.test("DeepSeek Flash keeps a screenshot on its original turn across text follow-ups", async () => {
+  const mock = intercepted(() => json(nativeDeepseekResponse()));
+  const photo = user({
+    text: undefined,
+    messageType: "image",
+    media: [{ kind: "image", mimeType: "image/png", bytes: new Uint8Array([1, 2, 3]) }],
+  });
+  await mock.generate(request([
+    photo,
+    user({ role: "model", messageId: 2, text: "I see the crash." }),
+    user({ messageId: 3, text: "The workaround helped." }),
+    user({ role: "model", messageId: 4, text: "Good." }),
+    user({ messageId: 5, text: "I'll try another core." }),
+  ], { provider: "deepseek", model: "deepseek-flash" }));
+  const messages = mock.calls[0]!.body.messages as { role: string; content: { type: string }[] }[];
+  assertEquals(
+    messages.filter((m) => m.role === "user").map((m) => m.content.map((part) => part.type)),
+    [["text", "image"], ["text"], ["text"]],
+  );
 });
 
 for (const code of ["max_uses_exceeded", "too_many_requests", "unavailable"]) {

@@ -62,7 +62,7 @@ Vercel AI SDK 的统一生成调用有 Google/DeepSeek provider，适合消除�
 | ------------------- | ------------------------------- | --------------------------------------------------------------------------- |
 | 官方 Gemini         | Vercel Google provider          | generateContent/Interactions 分开；官方缓存/远端状态隔离                    |
 | Sub2API             | 同一 Google provider 的独立实例 | 自定义 baseURL、独立凭证、3.7 Flash → tiered 映射；只走原生 generateContent |
-| DeepSeek            | Vercel DeepSeek provider        | 图片能力按所选模型判断；维持当前最新 Go 的 active user image 行为           |
+| DeepSeek            | Vercel DeepSeek provider        | 图片能力按所选模型判断，历史图片随原轮次重放                                |
 | Gemini 特殊管理接口 | 必要时少量 @google/genai 调用   | 显式缓存生命周期等不是统一 generateText 自动解决；禁止未触发时后台付费调用  |
 
 官方 Google provider 支持自定义 baseURL/fetch、cachedContent、Interactions 与 provider metadata。
@@ -122,7 +122,8 @@ HEAD。
 - 缓存保留 4096-token、稳定五分钟、900 秒 TTL 策略；新增 model/prompt/tools/content
   指纹，修正整个未缓存尾部发送与失效有限回退。生命周期端点保留两个小型 HTTP 调用，未额外引入 Google
   Gen AI SDK；generateText 无对应的缓存管理接口。
-- DeepSeek 按模型选择图片能力，对齐最新 Go 的连续图片/文字合并与最近图片放入 active user 行为。 SDK
+- DeepSeek 按模型选择图片能力，同一轮的连续图片和文字可合并。2026-12-06 修正（检查基线
+  `f3a3c6d00a36c3c421f2a87229a3a092ba4a30fa`）：历史图片保留在原轮次，纯文字追问只发送本轮文字。SDK
   输入验收不等于相册、完整回复链与上下文引用加载都已验收，这些仍在新持久化/编排切片中。
 - 最初验收为 maxRetries=0、180 秒；2026-10-13 用户改为 15 分钟总期限，瞬时错误退避重试。
   生成调用与协议恢复共享最多五次尝试，SDK maxRetries=0 防止叠加；401/403 不重试。

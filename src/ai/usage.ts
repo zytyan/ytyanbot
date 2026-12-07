@@ -1,7 +1,10 @@
 /** Keep the Go alert layout; display rounding never changes stored usage. */
 export function formatUsage(usage: Record<string, unknown>): string {
   const value = (name: string) => Number(usage[name] ?? 0);
-  const tokens = (name: string) => `${(value(name) / 1000).toFixed(2)} ktoken`;
+  const tokens = (name: string) =>
+    usage.provider === "agy" && usage[name] == null
+      ? "未提供"
+      : `${(value(name) / 1000).toFixed(2)} ktoken`;
   const count = value("input_message_count");
   const messages = count > 0
     ? `${count}（${value("input_first_msg_id")}-${value("input_last_msg_id")}）`

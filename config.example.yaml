@@ -3,6 +3,9 @@ god: 123456789
 # admin-url: "https://ytyan-admin.example.com"
 my-chats: []
 ai-chats: []
+ai:
+  backend: sdk
+  agyEnabled: false
 content-moderator:
   account-id: ""
   api-token: ""

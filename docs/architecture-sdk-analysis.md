@@ -174,3 +174,10 @@ Gemini 使用后者精确 ID，显示名仍为 `Gemini 3.8 Flash（CPA）`。 �
 生成，验证独立凭证、协议、SDK payload 续聊及用量统计，未发送 Telegram 测试消息。Sonnet
 两轮输入/输出分别为 49/4、87/4；Gemini 为 48/112、409/113， Gemini 输出已包含
 reasoning，不额外累加。完整离线回归为 112 项 unit、61 项 integration。
+
+## agy ACP 聊天后端
+
+基线 `f3a3c6d00a36c3c421f2a87229a3a092ba4a30fa`。SDK 继续负责 Gemini 和 DeepSeek。选择 agy
+的会话经本地 Unix socket 连接独立身份的 ACP stdio 工作进程，使用同一套请求、投递与记账事务。
+一次生成最多提交一个 ACP prompt，结果未知时终止。agy 内部的模型调用次数由 CLI 管理。 ACP
+会话从已确认交付位置恢复，进程中断、切换模型、提示词或历史窗口变化后从本地重建。

@@ -10,6 +10,10 @@ const rawConfigSchema = z.object({
     return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" &&
       !url.search && !url.hash;
   }, "admin-url must be an HTTPS origin").optional(),
+  ai: z.object({
+    backend: z.enum(["sdk", "agy"]).default("sdk"),
+    agyEnabled: z.boolean().default(false),
+  }).optional(),
   god: z.number().int().default(0),
   "my-chats": z.array(z.number().int()).default([]),
   "ai-chats": z.array(z.number().int()).default([]),
@@ -44,6 +48,7 @@ const rawConfigSchema = z.object({
 }).passthrough();
 
 export interface AppConfig {
+  readonly ai?: { readonly backend: "sdk" | "agy"; readonly agyEnabled: boolean };
   readonly botToken: string;
   readonly adminUrl?: string;
   readonly adminPort?: number;
@@ -90,6 +95,10 @@ export function parseConfig(text: string): AppConfig {
   const slash = Math.max(databasePath.lastIndexOf("/"), databasePath.lastIndexOf("\\"));
   const databaseDirectory = slash >= 0 ? databasePath.slice(0, slash) : ".";
   return Object.freeze({
+    ai: {
+      backend: raw.ai?.backend ?? "sdk",
+      agyEnabled: raw.ai?.backend === "agy" || !!raw.ai?.agyEnabled,
+    },
     botToken: env("YTYAN_BOT_TOKEN") ?? raw["bot-token"],
     god: raw.god,
     adminUrl: raw["admin-url"],

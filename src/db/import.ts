@@ -352,6 +352,7 @@ export async function importDatabase(options: ImportOptions): Promise<Record<str
     const retainedRuns = function* (db: MainDatabase): Iterable<Row> {
       for (const row of rows64(db, "ai_runs")) {
         const {
+          backend: _derivedBackend,
           raw_payload: _raw,
           thought_signature: _signature,
           cache_expire_at: _expiry,

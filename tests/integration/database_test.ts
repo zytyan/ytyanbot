@@ -6,7 +6,7 @@ import { temporaryDatabase } from "./helpers.ts";
 Deno.test("TS-owned database contains exact migrations and required objects", async () => {
   const temporary = await temporaryDatabase();
   try {
-    assertEquals(temporary.db.validate().version, 10);
+    assertEquals(temporary.db.validate().version, 11);
     assertEquals(
       temporary.db.all<{ version: number; checksum: string }>(
         "SELECT version,checksum FROM ts_schema_versions ORDER BY version",
@@ -92,7 +92,7 @@ Deno.test("v2 upgrade adds indexed request lookup without rewriting history and 
     temp.db.run("UPDATE ts_schema_versions SET checksum=? WHERE version=1", MIGRATIONS[0].checksum);
     temp.db.upgrade({ offlineArchive: true });
     temp.db.upgrade(); // Re-running an accepted upgrade is harmless.
-    assertEquals(temp.db.validate().version, 10);
+    assertEquals(temp.db.validate().version, 11);
     assertEquals(
       temp.db.get(
         "SELECT chat_id,topic_id,group_id,msg_id,file_id,file_unique_id,byte_size,photo_only FROM album_files",
@@ -207,7 +207,7 @@ Deno.test("v8 gallery upgrade preserves votes and rebuilds missing random-pool b
     db.run("INSERT INTO saved_pics_rating(file_uid,user_id,rating) VALUES('p',12,4)");
     db.upgrade();
     db.upgrade();
-    assertEquals(db.validate().version, 10);
+    assertEquals(db.validate().version, 11);
     assertEquals(
       db.get(
         "SELECT bot_rate,user_rate,gallery_rate,owner_rate,width,height,theme_color,rate_user_count FROM saved_pics",

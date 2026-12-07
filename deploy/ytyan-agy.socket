@@ -1,0 +1,10 @@
+[Unit]
+Description=Telegram chat ACP socket
+
+[Socket]
+ListenStream=/run/ytyan-agy/acp.sock
+SocketMode=0600
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

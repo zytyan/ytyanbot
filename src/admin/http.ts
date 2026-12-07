@@ -88,6 +88,7 @@ function error(status: number, message: string) {
 
 function models(config: AppConfig) {
   const keys = {
+    agy: false,
     deepseek: config.deepSeekKey,
     gemini: config.geminiKey,
   };
@@ -234,7 +235,7 @@ export function adminHandler(options: AdminOptions) {
             const target = repo.getSession(change.sessionId);
             if (!target || target.chatId !== change.chatId) return error(404, "会话不存在");
             if (target.model !== option.model || target.provider !== option.provider) {
-              repo.setSessionModel(target.id, option.provider, option.model, now);
+              await ai.setSessionModel(target.id, option.provider, option.model, now);
               return json({ provider: option.provider, model: option.model, updatedAt: now });
             }
           } else {

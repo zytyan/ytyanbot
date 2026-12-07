@@ -1,0 +1,17 @@
+[Unit]
+Description=Telegram chat ACP worker
+
+[Service]
+User=ytyan-agy
+StateDirectory=ytyan-agy
+Environment=HOME=/var/lib/ytyan-agy
+ExecStart=/usr/bin/python3 -I /usr/local/lib/ytyanbot/agy-worker.py
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+InaccessiblePaths=-/opt/tgbots
+PrivateTmp=true
+RuntimeMaxSec=16min

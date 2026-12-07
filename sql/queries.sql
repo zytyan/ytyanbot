@@ -2,7 +2,7 @@
 SELECT reactions_enabled FROM ai_user_settings WHERE user_id=?;
 
 -- name: UsageForResponse
-SELECT session_id,provider,model,input_tokens,output_tokens,cached_input_tokens,
+SELECT session_id,provider,coalesce(json_extract(candidate_state_json,'$.acp.model'),model) AS model,input_tokens,output_tokens,cached_input_tokens,
 input_message_count,input_first_msg_id,input_last_msg_id,json_extract(candidate_state_json,'$.geminiCacheExpireTime') AS cache_expire_at
 FROM ai_runs WHERE response_chat_id=? AND response_msg_id=? AND status='delivered';
 

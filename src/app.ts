@@ -1,3 +1,5 @@
+import { BoundedCache } from "./shared/concurrency.ts";
+import { listAgyModels } from "./ai/agy.ts";
 import { run, type RunnerHandle } from "@grammyjs/runner";
 import { Bot, Context } from "grammy";
 import { dirname, resolve } from "node:path";
@@ -226,24 +228,27 @@ function modelKeyboard(
   current: string,
   provider: AiProviderName,
   sessionId = 0,
+  agyEnabled = false,
 ): InlineKeyboardMarkup {
-  return {
-    inline_keyboard: MODEL_OPTIONS.flatMap((option, index) => option ? [{ option, index }] : [])
-      .filter((
-        { option, index },
-      ) =>
-        MODEL_OPTIONS.findIndex((candidate) =>
-          candidate?.provider === option.provider && candidate.model === option.model
-        ) === index
-      ).map(({ option, index }) => [{
-        text: `${
-          option.model === activeModel(provider, current) && option.provider === provider
-            ? "✅ "
-            : ""
-        }${option.label}`,
-        callback_data: `aimodel3:${sessionId}:${index}`,
-      }]),
-  };
+  const rows = MODEL_OPTIONS.flatMap((option, index) =>
+    option && (option.provider !== "agy" || sessionId && agyEnabled) ? [{ option, index }] : []
+  )
+    .filter((
+      { option, index },
+    ) =>
+      MODEL_OPTIONS.findIndex((candidate) =>
+        candidate?.provider === option.provider && candidate.model === option.model
+      ) === index
+    ).map(({ option, index }) => [{
+      text: `${
+        option.model === activeModel(provider, current) && option.provider === provider ? "✅ " : ""
+      }${option.label}`,
+      callback_data: `aimodel3:${sessionId}:${index}`,
+    }]);
+  if (sessionId && agyEnabled) {
+    rows.push([{ text: "选择 agy 账号模型", callback_data: `agylist:${sessionId}` }]);
+  }
+  return { inline_keyboard: rows };
 }
 
 function userLabel(message: Message): string {
@@ -296,6 +301,10 @@ export async function createApplication(
   const telegram = new GrammyTelegramGateway(bot, initial.botToken, initial.telegramApiUrl);
   const repository = new AiRepository(db);
   const stats = new StatsService(db);
+  const agySelections = new BoundedCache<
+    string,
+    { sessionId: number; option: { model: string; label: string; provider: "agy" } }
+  >(2048, 15 * 60_000);
   const ai = new AiService(
     repository,
     createAiGenerator(() => configs.value),
@@ -630,9 +639,15 @@ export async function createApplication(
       provider = session.provider;
     }
     const prompt = sessionId
-      ? `请选择历史会话 #${sessionId} 使用的 AI 模型：`
+      ? `请选择历史会话 #${sessionId} 使用的 AI 模型（当前 ${provider} / ${current}）：`
+      : configs.value.ai?.backend === "agy"
+      ? "新会话默认使用 agy。此菜单设置 SDK 聊天默认模型；回复会话消息可切换后端。"
       : "请选择当前聊天使用的 AI 模型：";
-    await replyMenuPrivately(ctx, prompt, modelKeyboard(current, provider, sessionId));
+    await replyMenuPrivately(
+      ctx,
+      prompt,
+      modelKeyboard(current, provider, sessionId, configs.value.ai?.agyEnabled),
+    );
   };
   bot.command("change_model", showModels);
   bot.command("model", showModels);
@@ -973,7 +988,7 @@ export async function createApplication(
     }
     if (
       "ephemeral_message_id" in message && message.ephemeral_message_id &&
-      !data.startsWith("aimodel3:") && !data.startsWith("gcfg:")
+      !["aimodel3:", "agylist:", "agymodel:", "gcfg:"].some((prefix) => data.startsWith(prefix))
     ) {
       return await ctx.answerCallbackQuery({
         text: "此临时菜单操作不受支持，请重新打开。",
@@ -995,17 +1010,52 @@ export async function createApplication(
         show_alert: true,
       });
     }
-    if (data.startsWith("aimodel3:")) {
+    if (data.startsWith("agylist:")) {
+      const sessionId = Number(data.slice(8));
+      if (
+        !configs.value.ai?.agyEnabled || !await canAdminister(ctx, configs.value.god) ||
+        repository.getSession(sessionId)?.chatId !== message.chat.id
+      ) {
+        return await ctx.answerCallbackQuery({ text: "当前会话不可用", show_alert: true });
+      }
+      try {
+        const models = await listAgyModels();
+        if (!models.length) {
+          return await ctx.answerCallbackQuery({ text: "agy 仅提供默认模型", show_alert: true });
+        }
+        const rows = models.map(({ value, name }) => {
+          const key = crypto.randomUUID();
+          agySelections.set(key, {
+            sessionId,
+            option: { model: value, label: `agy · ${name}`, provider: "agy" },
+          });
+          return [{ text: name, callback_data: `agymodel:${key}` }];
+        });
+        await editMenuText(ctx, `选择会话 #${sessionId} 的 agy 模型`, { inline_keyboard: rows });
+      } catch {
+        return await ctx.answerCallbackQuery({
+          text: "无法读取 agy 模型，请检查登录及服务。",
+          show_alert: true,
+        });
+      }
+      return await ctx.answerCallbackQuery();
+    }
+    if (data.startsWith("aimodel3:") || data.startsWith("agymodel:")) {
       if (!await canAdminister(ctx, configs.value.god)) {
         return await ctx.answerCallbackQuery({
           text: "只有群主或管理员可以切换模型",
           show_alert: true,
         });
       }
-      const selection = parseModelCallback(data);
+      const selection = data.startsWith("agymodel:")
+        ? agySelections.get(data.slice(9))
+        : parseModelCallback(data);
       if (!selection) return await ctx.answerCallbackQuery({ text: "无效模型", show_alert: true });
       const { sessionId, option } = selection;
       const { model, provider } = option;
+      if (provider === "agy" && (!sessionId || !configs.value.ai?.agyEnabled)) {
+        return await ctx.answerCallbackQuery({ text: "agy 会话切换尚未启用", show_alert: true });
+      }
       if (option.provider === "deepseek" && !configs.value.deepSeekKey) {
         return await ctx.answerCallbackQuery({ text: "DeepSeek API Key 未配置", show_alert: true });
       }
@@ -1020,18 +1070,20 @@ export async function createApplication(
             show_alert: true,
           });
         }
-        repository.setSessionModel(sessionId, provider, model, now());
+        await ai.setSessionModel(sessionId, provider, model, now());
         await editMenuText(
           ctx,
           `历史会话 #${sessionId} 已切换到 ${option.label}（影响该会话所有参与者）；下次继续时从本地历史重建。`,
-          modelKeyboard(model, provider, sessionId),
+          modelKeyboard(model, provider, sessionId, configs.value.ai?.agyEnabled),
         );
       } else {
         repository.setChatModel(message.chat.id, provider, model, now());
         ai.resetCurrent(message.chat.id, topicId(message));
         await editMenuText(
           ctx,
-          `当前群已切换到 ${option.label}（影响全群）；本话题下一条 AI 消息开始新会话。`,
+          `当前群 SDK 默认模型已切换到 ${option.label}（影响全群）；新会话默认后端为 ${
+            configs.value.ai?.backend ?? "sdk"
+          }。`,
           modelKeyboard(model, provider),
         );
       }

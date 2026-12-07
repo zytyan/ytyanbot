@@ -1,3 +1,4 @@
+import { AgyError } from "./agy.ts";
 import { SQL } from "../db/queries.ts";
 import type { AppConfig } from "../config.ts";
 import { KeyedMutex } from "../shared/concurrency.ts";
@@ -92,9 +93,9 @@ function storedResult(run: RunRow): AiResult {
     assistantPayload: run.assistant_payload ?? new Uint8Array(),
     assistantPayloadFormat: run.assistant_payload_format ?? "",
     usage: {
-      inputTokens: run.input_tokens ?? 0,
-      outputTokens: run.output_tokens ?? 0,
-      cachedInputTokens: run.cached_input_tokens ?? 0,
+      inputTokens: run.input_tokens,
+      outputTokens: run.output_tokens,
+      cachedInputTokens: run.cached_input_tokens,
       thinkingTokens: 0,
     },
     raw: new Uint8Array(),
@@ -119,6 +120,13 @@ export class AiService {
     readonly botIdentity: BotIdentity,
     readonly clock: Clock = systemClock,
   ) {}
+
+  async setSessionModel(id: number, provider: AiSession["provider"], model: string, now: number) {
+    await this.#locks.use(
+      String(id),
+      () => Promise.resolve(this.repository.setSessionModel(id, provider, model, now)),
+    );
+  }
 
   resetCurrent(chatId: number, topicId = 0): void {
     this.#current.delete(`${chatId}:${topicId}`);
@@ -201,8 +209,20 @@ export class AiService {
     traceTags({ session_id: target.id, provider: target.provider, model: target.model });
     const stopActivity = stopEarlyActivity ?? this.startActivity(message);
     try {
-      await this.#withSessionLock(target.id, stopActivity, async (suspended) => {
-        await this.#handleLocked(target, message, suspended);
+      const cancel = new AbortController();
+      await this.#withSessionLock(target.id, () => {
+        cancel.abort();
+        stopActivity();
+      }, async (suspended) => {
+        const signal = message.signal
+          ? AbortSignal.any([message.signal, cancel.signal])
+          : cancel.signal;
+        const session = this.repository.getSession(target.id) ?? target;
+        await this.#handleLocked(
+          session,
+          session.provider === "agy" ? { ...message, signal } : message,
+          suspended,
+        );
       });
     } finally {
       stopActivity();
@@ -280,8 +300,8 @@ export class AiService {
         topicId: message.topicId,
         chatName: message.chatName,
         chatType: message.chatType,
-        provider: selection.provider,
-        model: selection.model,
+        provider: this.config().ai?.backend === "agy" ? "agy" : selection.provider,
+        model: this.config().ai?.backend === "agy" ? "default" : selection.model,
         now: Math.floor(this.clock.now().getTime() / 1000),
       });
     }
@@ -295,7 +315,7 @@ export class AiService {
     suspended: () => boolean,
   ): Promise<void> {
     if (suspended()) return;
-    let session = this.repository.getSession(initialSession.id) ?? initialSession;
+    let session = initialSession;
     traceTags({ provider: session.provider, model: session.model });
     const existing = this.repository.getRunByRequest(
       session.id,
@@ -367,6 +387,11 @@ export class AiService {
         const drop = Math.max(0, Math.ceil((stored.length - 200) / 50) * 50);
         const history = stored.slice(drop);
         const state = this.repository.loadProviderState(session.id);
+        if (session.provider === "agy") {
+          // A mutable remote session may advance even when its prompt response is lost.
+          this.repository.db.run(SQL.ClearSessionProviderState, session.id);
+          if (existing) throw new AgyError("上次 agy 请求的结果未知，请重新发起消息。");
+        }
         const tailStart = history.findLastIndex((item) => item.role === "model") + 1;
         const linked = linkedGeminiInteraction({
           provider: session.provider,
@@ -406,10 +431,14 @@ export class AiService {
         });
         result = await latencyStage("ai.generate", () =>
           this.generate({
+            chatName: incoming.chatName,
             sessionId: session.id,
             provider: session.provider,
             model: session.model,
-            systemPrompt: this.#renderPrompt(promptTemplate, incoming),
+            systemPrompt: this.#renderPrompt(
+              promptTemplate,
+              session.provider === "agy" ? { ...incoming, chatName: "（见消息元数据）" } : incoming,
+            ),
             messages: window,
             // Include stored-only bot inputs when resuming a remote Interactions chain.
             newMessages: window.slice(tailStart),
@@ -467,7 +496,7 @@ export class AiService {
         if (suspended()) return;
         await this.telegram.sendMessage(
           incoming.chatId,
-          error instanceof HistoricalMediaUnavailable
+          error instanceof HistoricalMediaUnavailable || error instanceof AgyError
             ? error.message
             : run.provider === "cliproxyapi"
             ? CPA_PAUSED

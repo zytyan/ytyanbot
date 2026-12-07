@@ -32,7 +32,7 @@ export const isRetiredDeepSeekModel = (model: string) =>
     "deepseek-reasoner",
   ].includes(model);
 
-export type AiProviderName = "gemini" | "cliproxyapi" | "deepseek";
+export type AiProviderName = "gemini" | "cliproxyapi" | "deepseek" | "agy";
 export type AiRole = "user" | "model" | "system";
 
 export interface AiMedia {
@@ -60,13 +60,20 @@ export interface AiMessage {
 }
 
 export interface AiUsage {
-  readonly inputTokens: number;
-  readonly cachedInputTokens: number;
-  readonly outputTokens: number;
-  readonly thinkingTokens: number;
+  readonly inputTokens: number | null;
+  readonly cachedInputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly thinkingTokens: number | null;
 }
 
 export interface ProviderState {
+  readonly acp?: {
+    id: string;
+    cwd: string;
+    lastInput: number;
+    deliveredMessageId?: number;
+    model: string;
+  };
   readonly geminiInteractionId?: string;
   readonly windowStartMessageId?: number;
   readonly geminiCacheName?: string;
@@ -78,6 +85,7 @@ export interface ProviderState {
 }
 
 export interface AiRequest {
+  readonly chatName?: string;
   readonly sessionId: number;
   readonly provider: AiProviderName;
   readonly model: string;
@@ -148,6 +156,7 @@ export const MODEL_OPTIONS = Object.freeze([
   { model: MODEL_GEMINI_NEON, label: "Gemini 4 Neon", provider: "gemini" as const },
   { model: MODEL_GEMINI_HYDROGEN, label: "Gemini 4 Hydrogen", provider: "gemini" as const },
   { model: MODEL_GEMINI_38_FLASH, label: "Gemini 3.8 Flash", provider: "gemini" as const },
+  { model: "default", label: "agy（默认模型）", provider: "agy" as const },
 ]);
 
 export function supportsImages(provider: AiProviderName, model: string): boolean {

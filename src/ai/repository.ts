@@ -506,7 +506,12 @@ error_code=NULL,error_message=NULL WHERE id=? AND status IN ('generated','delive
       );
       if (Number(delivered.changes) !== 1) throw new Error(`AI run ${runId} is not deliverable`);
       if (target.provider === run.provider && target.model === run.model) {
-        const stateJson = run.candidate_state_json ?? JSON.stringify(result.state);
+        const stateJson = result.state.acp
+          ? JSON.stringify({
+            ...result.state,
+            acp: { ...result.state.acp, deliveredMessageId: response.messageId },
+          })
+          : run.candidate_state_json ?? JSON.stringify(result.state);
         this.db.run(
           `INSERT INTO ai_session_provider_state(session_id,provider,state_version,state_json,updated_at)
 VALUES(?,?,1,?,?) ON CONFLICT(session_id) DO UPDATE SET provider=excluded.provider,

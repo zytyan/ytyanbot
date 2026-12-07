@@ -212,3 +212,24 @@ payload 和用量统计。默认测试全部拦截外部 API，不使用生产�
 
 `master` 现在是正在使用的 TypeScript/Deno 版本。原 Go master 完整保存在
 `archive/go-master-20261103`，现有其他 `archive/go/` 分支保持归档，不作为部署或发布来源。
+
+## 可选的 agy ACP 聊天
+
+`ai.backend: sdk` 是升级默认值。设置 `ai.agyEnabled: true` 可在 Telegram 回复某条会话消息并使用
+`/model`，选择 agy 默认模型、读取账号提供的模型，或切回原 SDK 模型。设置 `ai.backend: agy` 会启用
+agy，并让新会话默认交给 agy。切回全局 `sdk` 后，保留 `agyEnabled: true` 可让已有 agy
+会话继续使用原后端。
+
+Linux 部署使用仓库 `deploy/` 下的 socket 和模板服务。安装步骤针对独立的 agy 运行身份：
+
+1. 创建系统用户 `ytyan-agy`，home 为 `/var/lib/ytyan-agy`，该目录归此用户所有，权限 0700。 安装支持
+   ACP 的 agy 到 `/usr/local/bin/agy`。以该用户和对应 HOME 运行 `agy acp --login`。
+2. 将 `deploy/agy-worker.py` 安装为 root 所有的 `/usr/local/lib/ytyanbot/agy-worker.py`。 将
+   `ytyan-agy.socket` 和 `ytyan-agy@.service` 安装到 `/etc/systemd/system/`。 socket 默认只允许 root
+   身份的 Bot 连接；非 root 部署应将 `SocketUser` 指定为 Bot 服务用户。
+3. 执行 `systemctl daemon-reload` 和 `systemctl enable --now ytyan-agy.socket`。 客户端只需访问
+   `/run/ytyan-agy/acp.sock`。工作进程在独立的工作目录内加载当前会话的聊天指令，
+   使用仅含消息输出的工具列表，禁用继承的 MCP 和自定义项。此账号应专用于 Bot。
+4. 先在一个测试会话核对模型列表、文本与图片、禁用工具、实际用量和双向切换，再调整全局默认。
+   用户消息、历史回复、聊天名和媒体通过 ACP prompt 传递。认证、配额或不可用的媒体会显示错误。
+   已生成的回复沿用本地重投机制。agy 的工作区和原生会话保存在其独立 home 中。

@@ -1,3 +1,4 @@
+import { AgyError, generateAgy } from "./agy.ts";
 import { APICallError, generateText } from "ai";
 import { createGoogle } from "@ai-sdk/google";
 import { createDeepSeek } from "@ai-sdk/deepseek";
@@ -46,6 +47,10 @@ export function createAiGenerator(
         : AbortSignal.timeout(15 * 60_000),
     };
     const settings = config();
+    if (request.provider === "agy") {
+      if (!settings.ai?.agyEnabled) throw new AgyError("agy 未启用，请使用 /model 切回 SDK 模型。");
+      return await generateAgy(request);
+    }
     if (request.provider === "cliproxyapi") throw new Error(CPA_PAUSED);
     if (request.provider !== "gemini" && request.provider !== "deepseek") {
       throw new Error(`unsupported AI provider: ${request.provider}`);

@@ -1,5 +1,10 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { bbdownArgs, bbdownOutput } from "../../src/download/service.ts";
+import {
+  bbdownArgs,
+  bbdownOutput,
+  downloadCommandSource,
+  parseDownloadKey,
+} from "../../src/download/service.ts";
 
 Deno.test("bbdown-go selects audio output and rejects missing or escaping paths", () => {
   assertEquals(
@@ -44,8 +49,22 @@ Deno.test("cookie discovery skips denied candidates and uses the canonical produ
   );
 });
 
+Deno.test("a resolution-only download command takes the URL from the reply", async () => {
+  const url = "https://youtu.be/replied";
+  const reply = `1080p ${url}`;
+  for (const argument of ["480p", "480"]) {
+    assertEquals(await parseDownloadKey(downloadCommandSource(argument, reply), false), {
+      url,
+      audioOnly: false,
+      resolution: 480,
+    });
+  }
+  assertEquals(downloadCommandSource("", reply), reply);
+  const explicit = "https://youtu.be/other";
+  assertEquals(downloadCommandSource(explicit, reply), explicit);
+});
+
 Deno.test("Bilibili download parsing handles the short-link alias and canonicalizes tracking before cache lookup", async () => {
-  const { parseDownloadKey } = await import("../../src/download/service.ts");
   const key = await parseDownloadKey(
     "https://bili2233.cn/test 480p",
     false,

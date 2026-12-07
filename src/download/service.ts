@@ -155,6 +155,12 @@ export function bbdownOutput(output: Uint8Array, workDir: string, audioOnly: boo
   return path;
 }
 
+export function downloadCommandSource(argument: string, replyText: string): string {
+  if (!argument) return replyText;
+  if (argument.match(RESOLUTION)?.[0] === argument) return `${argument}\n${replyText}`;
+  return argument;
+}
+
 export async function parseDownloadKey(
   text: string,
   audioOnly: boolean,

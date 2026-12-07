@@ -24,7 +24,12 @@ import {
   hasBilibiliVideo,
   parseBilibiliInlineId,
 } from "./download/bilibili.ts";
-import { BilibiliDownloadError, DownloadService, parseDownloadKey } from "./download/service.ts";
+import {
+  BilibiliDownloadError,
+  downloadCommandSource,
+  DownloadService,
+  parseDownloadKey,
+} from "./download/service.ts";
 import { type NsfwPhoto, NsfwService } from "./nsfw/service.ts";
 import { DenoProcessRunner } from "./shared/process.ts";
 import { toolHandlers } from "./features/tool_handlers.ts";
@@ -666,8 +671,10 @@ export async function createApplication(
 
   const downloadCommand = (audioOnly: boolean) => async (ctx: Context) => {
     if (!ctx.message || !ctx.from) return;
-    const source = commandArgument(ctx.message) ||
-      (ctx.message.reply_to_message ? messageText(ctx.message.reply_to_message) : "");
+    const source = downloadCommandSource(
+      commandArgument(ctx.message),
+      messageText(ctx.message.reply_to_message),
+    );
     try {
       const key = await parseDownloadKey(source, audioOnly);
       const sent = await downloads.deliver({

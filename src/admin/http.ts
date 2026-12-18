@@ -90,6 +90,7 @@ function models(config: AppConfig) {
   const keys = {
     agy: false,
     deepseek: config.deepSeekKey,
+    openai: config.openaiKey,
     gemini: config.geminiKey,
   };
   return MODEL_OPTIONS.filter((option, i) =>

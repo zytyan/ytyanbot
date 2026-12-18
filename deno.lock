@@ -8,6 +8,7 @@
     "npm:@ai-sdk/anthropic@4.0.71": "4.0.71_zod@4.4.3",
     "npm:@ai-sdk/deepseek@3.0.58": "3.0.58_zod@4.4.3",
     "npm:@ai-sdk/google@4.0.87": "4.0.87_zod@4.4.3",
+    "npm:@ai-sdk/openai@4.0.83": "4.0.83_zod@4.4.3",
     "npm:ai@7.0.127": "7.0.127_zod@4.4.3",
     "npm:fraction.js@5.3.4": "5.3.4",
     "npm:grammy@1.45.1": "1.45.1",
@@ -61,6 +62,14 @@
     },
     "@ai-sdk/google@4.0.87_zod@4.4.3": {
       "integrity": "sha512-s0tWc+QeSce7O2ZLm+VWSRQy16dGfqEcMIUxEWh+LFvXX3h0TLH8jxCQ2H1qhiBgTta+6A97eHPhBlRFu1xy+g==",
+      "dependencies": [
+        "@ai-sdk/provider",
+        "@ai-sdk/provider-utils",
+        "zod"
+      ]
+    },
+    "@ai-sdk/openai@4.0.83_zod@4.4.3": {
+      "integrity": "sha512-NgqZVWoya7hfmtLkWyIjX9THbyYMLfxFqpShdAmvMnkoT+R9AZbdULGan8+4BiBWIZ1aHiAsc90l3SL8QU/0+Q==",
       "dependencies": [
         "@ai-sdk/provider",
         "@ai-sdk/provider-utils",
@@ -187,6 +196,7 @@
       "npm:@ai-sdk/anthropic@4.0.71",
       "npm:@ai-sdk/deepseek@3.0.58",
       "npm:@ai-sdk/google@4.0.87",
+      "npm:@ai-sdk/openai@4.0.83",
       "npm:ai@7.0.127",
       "npm:fraction.js@5.3.4",
       "npm:grammy@1.45.1",

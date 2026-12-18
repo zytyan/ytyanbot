@@ -45,6 +45,7 @@ database-path: /tmp/unused.db
 gemini-key: mock-gemini
 cliproxyapi-key: mock-cpa
 cliproxyapi-base-url: https://cpa.example
+openai-key: mock-openai
 deepseek-key: mock-deepseek
 deepseek-base-url: https://deepseek.example
 `);
@@ -112,6 +113,97 @@ function intercepted(responder: (call: Call, index: number) => Response) {
   };
   return { calls, generate: createAiGenerator(() => config, fetcher, () => Promise.resolve()) };
 }
+
+const openaiResponse = (model: string) => ({
+  id: "resp_1",
+  model,
+  status: "completed",
+  output: [
+    { type: "reasoning", id: "rs_1", summary: [], encrypted_content: "opaque" },
+    {
+      type: "message",
+      id: "msg_1",
+      role: "assistant",
+      phase: "final_answer",
+      content: [{ type: "output_text", text: "回答", annotations: [] }],
+    },
+  ],
+  usage: {
+    input_tokens: 12,
+    input_tokens_details: { cached_tokens: 4 },
+    output_tokens: 7,
+    output_tokens_details: { reasoning_tokens: 3 },
+    total_tokens: 19,
+  },
+});
+
+Deno.test("OpenAI Responses replays encrypted reasoning and images locally without Gemini state", async () => {
+  const mock = intercepted(({ body }) => json(openaiResponse(String(body.model))));
+  const options = {
+    provider: "openai" as const,
+    model: "gpt-6.3-astra",
+    explicitCache: true,
+    state: { geminiInteractionId: "old", windowStartMessageId: 1, geminiCacheName: "cached" },
+  };
+  const photo = user({
+    media: [{ kind: "image", mimeType: "image/jpeg", bytes: new Uint8Array([1, 2, 3]) }],
+  });
+  const first = await mock.generate(request([photo], options));
+  const { url, headers, body } = mock.calls[0]!;
+  assertEquals(url, "https://api.openai.com/v1/responses");
+  assertEquals(headers.get("authorization"), "Bearer mock-openai");
+  assertEquals(body.model, options.model);
+  assertEquals(body.store, false);
+  assertEquals(body.include, ["reasoning.encrypted_content"]);
+  assertEquals(body.tools, undefined);
+  assertEquals(first.displayText, "回答");
+  assertEquals(first.state, {});
+  assertEquals(first.usage, {
+    inputTokens: 12,
+    cachedInputTokens: 4,
+    outputTokens: 7,
+    thinkingTokens: 3,
+  });
+  const saved = JSON.parse(decoder.decode(first.assistantPayload));
+  assertEquals(saved.provider, "openai");
+  assertEquals(saved.mode, "openai-responses");
+  assertEquals(saved.native, openaiResponse(options.model).output);
+  assertEquals(
+    saved.messages[0].content[0].providerOptions.openai.reasoningEncryptedContent,
+    "opaque",
+  );
+  const history = [photo, assistant(first), user({ messageId: 3 })];
+  await mock.generate(request(history, options));
+  const follow = mock.calls[1]!.body;
+  assertEquals(follow.previous_response_id, undefined);
+  const input = follow.input as Record<string, unknown>[];
+  assertEquals(input[0]!.role, "developer");
+  assertEquals((input[1]!.content as unknown[])[1], {
+    type: "input_image",
+    image_url: "data:image/jpeg;base64,AQID",
+  });
+  assertEquals(input[2]!.encrypted_content, "opaque");
+  assertEquals(input[3]!.content, "回答");
+  assertEquals(input[4]!.role, "user");
+  await mock.generate(
+    request(history, { ...options, model: "gpt-6.2-sol", historyRebuildLossy: true }),
+  );
+  assertEquals(mock.calls[2]!.body.model, "gpt-6.2-sol");
+  const rebuilt = JSON.stringify(mock.calls[2]!.body.input);
+  assert(rebuilt.includes("回答") && !rebuilt.includes("opaque"));
+});
+
+Deno.test("OpenAI rejects missing credentials and does not retry an authentication failure", async () => {
+  const input = request([user()], { provider: "openai", model: "gpt-6.2-sol" });
+  await assertRejects(
+    () => createAiGenerator(() => ({ ...config, openaiKey: "" }))(input),
+    Error,
+    "API Key 未配置",
+  );
+  const mock = intercepted(() => json({ error: { message: "invalid key" } }, 401));
+  await assertRejects(() => mock.generate(input), Error, "invalid key");
+  assertEquals(mock.calls.length, 1);
+});
 
 Deno.test("DeepSeek SDK preserves native payload, reasoning replay and usage exactly once", async () => {
   const mock = intercepted(() => json(deepseekResponse()));

@@ -25,7 +25,7 @@
 - grammY `1.45.1` 的 Web/Deno export
 - grammY runner `2.0.3` 的官方 Deno entrypoint
 - `@std/yaml 1.1.2`、`@std/assert 1.0.19`、`zod 4.4.3`
-- Vercel `ai 7.0.127`、`@ai-sdk/google 4.0.87`、`@ai-sdk/deepseek 3.0.58`
+- Vercel `ai 7.0.127`、`@ai-sdk/google 4.0.87`、`@ai-sdk/deepseek 3.0.58`、`@ai-sdk/openai 4.0.83`
 - SQLite 使用 Deno `node:sqlite`，无 ORM、FFI 或原生扩展
 
 本机安装的官方 `deno-x86_64-unknown-linux-gnu.zip` SHA-256 为：
@@ -66,10 +66,18 @@ export YTYAN_CONFIG_FILE=/opt/tgbots/ytyanbot/run/test-config.yaml
 
 支持 Go 版 YAML 字段，以及 `YTYAN_DATABASE_PATH`、`YTYAN_AI_MEDIA_PATH`、
 `YTYAN_BOT_TOKEN`、`GEMINI_API_KEY`、`CLIPROXYAPI_API_KEY`、`CLIPROXYAPI_BASE_URL`、
-`DEEPSEEK_API_KEY` 覆盖。Bot token、Telegram API URL、数据库和媒体路径改变后必须重启；
-白名单、provider key、NSFW 和日志配置可热重载，无效配置保留旧快照。
+`DEEPSEEK_API_KEY`、`OPENAI_API_KEY` 覆盖。Bot token、Telegram API
+URL、数据库和媒体路径改变后必须重启； 白名单、provider key、NSFW
+和日志配置可热重载，无效配置保留旧快照。
 
 模型选择同时保存 provider/model；Gemini 3.1 Flash-Lite 和 Sub2API 入口已移除。
+
+在启动进程的环境中设置 `OPENAI_API_KEY`，或在运行配置中填写 `openai-key`。
+例如，密钥保存在个人目录时，可在启动前执行 `export OPENAI_API_KEY="$(cat ~/gpt_token.txt)"`。
+管理员可通过 `/model` 或管理后台选择 GPT-6.3 Astra（`gpt-6.3-astra`）和 GPT-6.2
+Sol（`gpt-6.2-sol`）。 两者直连 OpenAI Responses API，使用
+`store: false`，从本地回复链重建上下文并回放加密推理内容。 支持文字和图片，视频和动画不会上传到
+OpenAI。
 
 `/model` 中的 `Gemini 4 Neon`（`gemini-4-neon`）和 `Gemini 4 Hydrogen`（`gemini-4-hydrogen`） 使用
 `GEMINI_API_KEY` 或 `gemini-key` 直连 Google 官方 Gemini API。两者优先走 Interactions， 使用 `low`

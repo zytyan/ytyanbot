@@ -570,7 +570,7 @@ export class AiService {
     const notes: string[] = [];
     for (const media of input.media) {
       if (
-        session.provider === "deepseek" &&
+        (session.provider === "deepseek" || session.provider === "openai") &&
         (media.kind === "video" || media.kind === "animation" ||
           !supportsImages(session.provider, session.model))
       ) {

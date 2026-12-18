@@ -11,7 +11,7 @@ import { FakeTelegram, temporaryDatabase } from "./helpers.ts";
 
 Deno.test("owner API rejects outsiders everywhere and applies scoped settings to running services", async () => {
   const { db, close } = await temporaryDatabase();
-  const config = parseConfig(
+  let config = parseConfig(
     "database-path: unused\nbot-token: test\ngod: 123\nmy-chats: [-100, -200]\nai-chats: [-100]\ngemini-key: test\ncliproxyapi-key: test",
   );
   const repo = new AiRepository(db), stats = new StatsService(db), tg = new FakeTelegram();
@@ -118,10 +118,20 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
       })).status,
       400,
     );
-    const model = group.models[0];
+    const astra = { provider: "openai", model: "gpt-6.3-astra", label: "GPT-6.3 Astra" };
+    assertEquals((await call("model", { chatId: -100, ...astra })).status, 400);
+    config = { ...config, openaiKey: "test-openai" };
+    const enabled = await (await call("group?chatId=-100")).json();
+    assertEquals(enabled.models.filter((m: { provider: string }) => m.provider === "openai"), [
+      astra,
+      { provider: "openai", model: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    ]);
+    assertFalse(JSON.stringify(enabled).includes("test-openai"));
+    const model = astra;
     assertEquals((await call("model", { chatId: -200, sessionId: s.id, ...model })).status, 404);
     assertEquals((await call("model", { chatId: -100, sessionId: s.id, ...model })).status, 200);
     assertEquals(repo.getSession(s.id)?.model, model.model);
+    assertEquals(repo.getSession(s.id)?.provider, model.provider);
     assertEquals(await (await call("model", { chatId: -100, ...model })).json(), {
       provider: model.provider,
       model: model.model,

@@ -5,6 +5,7 @@ import { isCpaClaudeModel, supportsImages } from "./types.ts";
 export type ApiMode =
   | "generateContent"
   | "interactions"
+  | "openai-responses"
   | "deepseek"
   | "deepseek-anthropic"
   | "anthropic";
@@ -86,7 +87,7 @@ export function modelMessages(
       return [{ role: "assistant", content: message.text ?? "" }];
     }
     const media = message.media.filter((item) =>
-      provider === "cliproxyapi" && isCpaClaudeModel(model)
+      provider === "openai" || (provider === "cliproxyapi" && isCpaClaudeModel(model))
         ? item.mimeType.startsWith("image/") || item.mimeType === "application/pdf"
         : provider !== "deepseek" ||
           (supportsImages(provider, model) && item.mimeType.startsWith("image/"))
@@ -131,7 +132,9 @@ export function replayLegacy(
   mode: ApiMode,
   lossy: boolean,
 ): void {
-  if (lossy || mode === "deepseek-anthropic" || mode === "anthropic") return;
+  if (
+    lossy || mode === "openai-responses" || mode === "deepseek-anthropic" || mode === "anthropic"
+  ) return;
   const formats = {
     generateContent: "gemini-content-v1",
     interactions: "gemini-interaction-steps-v1",

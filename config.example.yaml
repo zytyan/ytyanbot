@@ -24,5 +24,6 @@ gemini-key: ""
 gemini-explicit-cache: true
 cliproxyapi-key: ""
 cliproxyapi-base-url: "http://127.0.0.1:8317"
+openai-key: ""
 deepseek-key: ""
 deepseek-base-url: "https://api.deepseek.com"

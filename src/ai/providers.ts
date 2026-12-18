@@ -1,6 +1,7 @@
 import { AgyError, generateAgy } from "./agy.ts";
 import { APICallError, generateText } from "ai";
 import { createGoogle } from "@ai-sdk/google";
+import { OpenAIResponsesLanguageModel } from "@ai-sdk/openai/internal";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { AnthropicLanguageModel, anthropicTools } from "@ai-sdk/anthropic/internal";
 import type { AppConfig } from "../config.ts";
@@ -52,10 +53,17 @@ export function createAiGenerator(
       return await generateAgy(request);
     }
     if (request.provider === "cliproxyapi") throw new Error(CPA_PAUSED);
-    if (request.provider !== "gemini" && request.provider !== "deepseek") {
+    if (
+      request.provider !== "gemini" && request.provider !== "deepseek" &&
+      request.provider !== "openai"
+    ) {
       throw new Error(`unsupported AI provider: ${request.provider}`);
     }
-    const key = request.provider === "deepseek" ? settings.deepSeekKey : settings.geminiKey;
+    const key = request.provider === "openai"
+      ? settings.openaiKey
+      : request.provider === "deepseek"
+      ? settings.deepSeekKey
+      : settings.geminiKey;
     if (!key) throw new Error(`${request.provider} API Key 未配置`);
     const thinkingLevel = request.model === MODEL_GEMINI_ARGON
       ? "medium"
@@ -66,7 +74,7 @@ export function createAiGenerator(
       : undefined;
     const last = request.messages.at(-1);
     if (
-      request.provider === "deepseek" &&
+      (request.provider === "deepseek" || request.provider === "openai") &&
       !last?.text &&
       (last?.messageType === "video" || last?.messageType === "animation")
     ) {
@@ -133,8 +141,16 @@ export function createAiGenerator(
         ...(mode === "interactions" ? { headers: { "Api-Revision": "2026-05-20" } } : {}),
       });
       const deepseekNative = mode === "deepseek-anthropic";
-      // Direct exported SDK instance avoids the default factory's import-time environment reads.
-      const model = deepseekNative
+      const openai = mode === "openai-responses";
+      // Direct SDK instances avoid the default factories' import-time environment reads.
+      const model = openai
+        ? new OpenAIResponsesLanguageModel(request.model, {
+          provider: "openai.responses",
+          url: ({ path }) => "https://api.openai.com/v1" + path,
+          headers: () => ({ authorization: `Bearer ${key}` }),
+          fetch: capture,
+        })
+        : deepseekNative
         ? new AnthropicLanguageModel(request.model, {
           provider: "deepseek.anthropic",
           baseURL: settings.deepSeekBaseUrl.replace(/\/v1$/, "") + "/anthropic/v1",
@@ -170,7 +186,7 @@ export function createAiGenerator(
         maxOutputTokens: deepseekNative ? 32768 : undefined,
         tools: deepseekNative
           ? { web_search: anthropicTools.webSearch_20250305({ maxUses: 3 }) }
-          : mode === "deepseek" || state.geminiCacheName
+          : openai || mode === "deepseek" || state.geminiCacheName
           ? undefined
           : {
             google_search: google.tools.googleSearch({}),
@@ -178,7 +194,9 @@ export function createAiGenerator(
               ? { code_execution: google.tools.codeExecution({}) }
               : {}),
           },
-        providerOptions: deepseekNative
+        providerOptions: openai
+          ? { openai: { store: false } }
+          : deepseekNative
           ? undefined
           : mode === "deepseek"
           ? { deepseek: { thinking: { type: "enabled" } } }
@@ -213,7 +231,9 @@ export function createAiGenerator(
       }
       const candidates = native.candidates as { content?: Record<string, unknown> }[] | undefined;
       const choices = native.choices as { message?: Record<string, unknown> }[] | undefined;
-      const nativeAssistant = deepseekNative
+      const nativeAssistant = openai
+        ? native.output
+        : deepseekNative
         ? native.content
         : mode === "deepseek"
         ? choices?.[0]?.message
@@ -304,6 +324,7 @@ export function createAiGenerator(
       throw new Error("AI generation attempt limit reached");
     };
 
+    if (request.provider === "openai") return await call("openai-responses");
     if (request.provider === "deepseek") {
       return await call(
         request.model === MODEL_DEEPSEEK_FLASH || request.model === MODEL_DEEPSEEK_PRO

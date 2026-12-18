@@ -43,6 +43,7 @@ const rawConfigSchema = z.object({
   "gemini-explicit-cache": z.boolean().default(true),
   "cliproxyapi-key": z.string().default(""),
   "cliproxyapi-base-url": z.string().url().default("http://127.0.0.1:8317"),
+  "openai-key": z.string().default(""),
   "deepseek-key": z.string().default(""),
   "deepseek-base-url": z.string().url().default("https://api.deepseek.com"),
 }).passthrough();
@@ -72,6 +73,7 @@ export interface AppConfig {
   readonly geminiExplicitCache: boolean;
   readonly cliproxyapiKey: string;
   readonly cliproxyapiBaseUrl: string;
+  readonly openaiKey: string;
   readonly deepSeekKey: string;
   readonly deepSeekBaseUrl: string;
 }
@@ -129,6 +131,7 @@ export function parseConfig(text: string): AppConfig {
       /\/$/,
       "",
     ),
+    openaiKey: (env("OPENAI_API_KEY") ?? raw["openai-key"]).trim(),
     deepSeekKey: env("DEEPSEEK_API_KEY") ?? raw["deepseek-key"],
     deepSeekBaseUrl: raw["deepseek-base-url"].replace(/\/$/, ""),
   });

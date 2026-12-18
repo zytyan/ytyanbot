@@ -1063,7 +1063,10 @@ export async function createApplication(
       if (provider === "agy" && (!sessionId || !configs.value.ai?.agyEnabled)) {
         return await ctx.answerCallbackQuery({ text: "agy 会话切换尚未启用", show_alert: true });
       }
-      if (option.provider === "deepseek" && !configs.value.deepSeekKey) {
+      if (provider === "openai" && !configs.value.openaiKey) {
+        return await ctx.answerCallbackQuery({ text: "OpenAI API Key 未配置", show_alert: true });
+      }
+      if (provider === "deepseek" && !configs.value.deepSeekKey) {
         return await ctx.answerCallbackQuery({ text: "DeepSeek API Key 未配置", show_alert: true });
       }
       if (provider === "gemini" && !configs.value.geminiKey) {

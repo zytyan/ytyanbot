@@ -155,7 +155,8 @@ Deno.test("OpenAI Responses replays encrypted reasoning and images locally witho
   assertEquals(body.model, options.model);
   assertEquals(body.store, false);
   assertEquals(body.include, ["reasoning.encrypted_content"]);
-  assertEquals(body.tools, undefined);
+  assertEquals(body.tools, [{ type: "web_search" }]);
+  assertEquals(body.max_tool_calls, 3);
   assertEquals(first.displayText, "回答");
   assertEquals(first.state, {});
   assertEquals(first.usage, {
@@ -189,8 +190,54 @@ Deno.test("OpenAI Responses replays encrypted reasoning and images locally witho
     request(history, { ...options, model: "gpt-6.2-sol", historyRebuildLossy: true }),
   );
   assertEquals(mock.calls[2]!.body.model, "gpt-6.2-sol");
+  assertEquals(mock.calls[2]!.body.tools, undefined);
+  assertEquals(mock.calls[2]!.body.max_tool_calls, undefined);
   const rebuilt = JSON.stringify(mock.calls[2]!.body.input);
   assert(rebuilt.includes("回答") && !rebuilt.includes("opaque"));
+});
+
+Deno.test("Astra shows cited links once and replays the answer without old search calls", async () => {
+  const options = { provider: "openai" as const, model: "gpt-6.3-astra" };
+  const response = openaiResponse(options.model);
+  const citation = {
+    type: "url_citation",
+    start_index: 0,
+    end_index: 2,
+    title: "来源",
+    url: "https://example.org/a",
+  };
+  const output = [
+    response.output[0],
+    {
+      type: "web_search_call",
+      id: "ws_1",
+      status: "completed",
+      action: { type: "search", query: "query" },
+    },
+    {
+      ...response.output[1],
+      content: [{
+        type: "output_text",
+        text: "回答 [原文](https://example.org/b)",
+        annotations: [citation, citation, { ...citation, url: "https://example.org/b" }],
+      }],
+    },
+  ];
+  const mock = intercepted(() => json({ ...response, output }));
+  const first = await mock.generate(request([user()], options));
+  assertEquals(
+    first.displayText,
+    "回答 [原文](https://example.org/b)\n\n搜索来源：\n- [来源](https://example.org/a)",
+  );
+  const saved = JSON.parse(decoder.decode(first.assistantPayload));
+  assertEquals(saved.native, output);
+  assert(JSON.stringify(saved.messages).includes("ws_1"));
+  assertEquals(first.usage.outputTokens, 7);
+  await mock.generate(request([user(), assistant(first), user({ messageId: 3 })], options));
+  assertEquals(mock.calls.length, 2);
+  const history = JSON.stringify(mock.calls[1]!.body.input);
+  assert(history.includes("opaque") && history.includes("回答"));
+  assert(!history.includes("ws_1") && !history.includes("搜索来源"));
 });
 
 Deno.test("OpenAI rejects missing credentials and does not retry an authentication failure", async () => {
@@ -685,6 +732,7 @@ for (
   const [index, model, label] of [
     [15, "gemini-4-neon", "Gemini 4 Neon"],
     [16, "gemini-4-hydrogen", "Gemini 4 Hydrogen"],
+    [21, "gemini-helium", "Gemini Helium"],
   ] as const
 ) {
   Deno.test(`${label} uses official Interactions and skips explicit caching`, async () => {

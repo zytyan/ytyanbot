@@ -1,4 +1,9 @@
-import { MODEL_GEMINI_ARGON, MODEL_GEMINI_HYDROGEN, MODEL_GEMINI_NEON } from "./types.ts";
+import {
+  MODEL_GEMINI_ARGON,
+  MODEL_GEMINI_HELIUM,
+  MODEL_GEMINI_HYDROGEN,
+  MODEL_GEMINI_NEON,
+} from "./types.ts";
 import type { AiRequest, ProviderState } from "./types.ts";
 import { cacheContent } from "./messages.ts";
 
@@ -6,7 +11,7 @@ const baseURL = "https://generativelanguage.googleapis.com/v1beta";
 
 export function supportsExplicitGeminiCache(model: string): boolean {
   return model !== MODEL_GEMINI_ARGON && model !== MODEL_GEMINI_NEON &&
-    model !== MODEL_GEMINI_HYDROGEN;
+    model !== MODEL_GEMINI_HYDROGEN && model !== MODEL_GEMINI_HELIUM;
 }
 
 /** Only cache lifecycle endpoints lack a generateText equivalent. No background API calls. */

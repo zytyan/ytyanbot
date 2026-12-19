@@ -1,7 +1,7 @@
 import { AgyError, generateAgy } from "./agy.ts";
 import { APICallError, generateText } from "ai";
 import { createGoogle } from "@ai-sdk/google";
-import { OpenAIResponsesLanguageModel } from "@ai-sdk/openai/internal";
+import { OpenAIResponsesLanguageModel, webSearch } from "@ai-sdk/openai/internal";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { AnthropicLanguageModel, anthropicTools } from "@ai-sdk/anthropic/internal";
 import type { AppConfig } from "../config.ts";
@@ -12,8 +12,10 @@ import {
   MODEL_DEEPSEEK_PRO,
   MODEL_GEMINI_ARGON,
   MODEL_GEMINI_FLASH,
+  MODEL_GEMINI_HELIUM,
   MODEL_GEMINI_HYDROGEN,
   MODEL_GEMINI_NEON,
+  MODEL_OPENAI_ASTRA,
 } from "./types.ts";
 import {
   type ApiMode,
@@ -69,7 +71,7 @@ export function createAiGenerator(
       ? "medium"
       : request.model === MODEL_GEMINI_FLASH ||
           (request.provider === "gemini" &&
-            (request.model === MODEL_GEMINI_NEON || request.model === MODEL_GEMINI_HYDROGEN))
+            [MODEL_GEMINI_NEON, MODEL_GEMINI_HYDROGEN, MODEL_GEMINI_HELIUM].includes(request.model))
       ? "low"
       : undefined;
     const last = request.messages.at(-1);
@@ -142,6 +144,7 @@ export function createAiGenerator(
       });
       const deepseekNative = mode === "deepseek-anthropic";
       const openai = mode === "openai-responses";
+      const astraSearch = openai && request.model === MODEL_OPENAI_ASTRA;
       // Direct SDK instances avoid the default factories' import-time environment reads.
       const model = openai
         ? new OpenAIResponsesLanguageModel(request.model, {
@@ -184,7 +187,9 @@ export function createAiGenerator(
         abortSignal: request.signal,
         include: { responseBody: true },
         maxOutputTokens: deepseekNative ? 32768 : undefined,
-        tools: deepseekNative
+        tools: astraSearch
+          ? { web_search: webSearch() }
+          : deepseekNative
           ? { web_search: anthropicTools.webSearch_20250305({ maxUses: 3 }) }
           : openai || mode === "deepseek" || state.geminiCacheName
           ? undefined
@@ -195,7 +200,12 @@ export function createAiGenerator(
               : {}),
           },
         providerOptions: openai
-          ? { openai: { store: false } }
+          ? {
+            openai: {
+              store: false,
+              ...(astraSearch ? { maxToolCalls: 3, includeWebSearchSources: false } : {}),
+            },
+          }
           : deepseekNative
           ? undefined
           : mode === "deepseek"
@@ -261,20 +271,26 @@ export function createAiGenerator(
           native: nativeAssistant,
         }));
       traceMeasurements({ assistant_payload_bytes: assistantPayload.byteLength });
+      const links = new Map<string, string>();
+      if (deepseekNative || astraSearch) {
+        for (const source of result.sources) {
+          if (source.sourceType !== "url" || !/^https?:\/\/[^\s]+$/.test(source.url)) continue;
+          const url = source.url.replace(/[()\\]/g, "\\$&");
+          if (
+            astraSearch &&
+            (result.text.includes(`](${source.url})`) || result.text.includes(`](${url})`))
+          ) continue;
+          const title = (source.title || source.url).replace(/[\r\n]+/g, " ").slice(0, 160).replace(
+            /[\[\]\\]/g,
+            "\\$&",
+          );
+          links.set(source.url, `- [${title}](${url})`);
+          if (links.size === 8) break;
+        }
+      }
       return {
-        displayText: deepseekNative && result.sources.length
-          ? result.text + "\n\n搜索来源：\n" +
-            [...new Map(
-              result.sources.filter((source) =>
-                source.sourceType === "url" && /^https?:\/\//.test(source.url)
-              ).map((source) => [source.sourceType === "url" ? source.url : source.id, source]),
-            ).values()].slice(0, 8).map((source) =>
-              source.sourceType === "url"
-                ? `- [${(source.title ?? source.url).replace(/[\[\]\\]/g, "\\$&").slice(0, 160)}](${
-                  source.url.replace(/[()\\]/g, "\\$&")
-                })`
-                : ""
-            ).join("\n")
+        displayText: links.size
+          ? result.text + "\n\n搜索来源：\n" + [...links.values()].join("\n")
           : result.text,
         assistantPayload,
         assistantPayloadFormat: SDK_PAYLOAD_FORMAT,

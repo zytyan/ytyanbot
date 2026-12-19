@@ -118,7 +118,7 @@ Deno.test("owner API rejects outsiders everywhere and applies scoped settings to
       })).status,
       400,
     );
-    const astra = { provider: "openai", model: "gpt-6.3-astra", label: "GPT-6.3 Astra" };
+    const astra = { provider: "openai", model: "gpt-6.3-astra", label: "GPT-6.3 Astra（搜索）" };
     assertEquals((await call("model", { chatId: -100, ...astra })).status, 400);
     config = { ...config, openaiKey: "test-openai" };
     const enabled = await (await call("group?chatId=-100")).json();

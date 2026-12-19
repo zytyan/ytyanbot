@@ -2,6 +2,8 @@ export const MODEL_GEMINI_ARGON = "gemini-4-argon";
 export const MODEL_GEMINI_CARBON = "gemini-4-carbon";
 export const MODEL_GEMINI_NEON = "gemini-4-neon";
 export const MODEL_GEMINI_HYDROGEN = "gemini-4-hydrogen";
+export const MODEL_GEMINI_HELIUM = "gemini-helium";
+export const MODEL_OPENAI_ASTRA = "gpt-6.3-astra";
 export const MODEL_GEMINI_FLASH = "gemini-3-flash-preview";
 export const MODEL_SONNET_46 = "claude-sonnet-4-6";
 export const MODEL_OPUS_55 = "claude-opus-5-5-high";
@@ -157,8 +159,9 @@ export const MODEL_OPTIONS = Object.freeze([
   { model: MODEL_GEMINI_HYDROGEN, label: "Gemini 4 Hydrogen", provider: "gemini" as const },
   { model: MODEL_GEMINI_38_FLASH, label: "Gemini 3.8 Flash", provider: "gemini" as const },
   { model: "default", label: "agy（默认模型）", provider: "agy" as const },
-  { model: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai" as const },
+  { model: MODEL_OPENAI_ASTRA, label: "GPT-6.3 Astra（搜索）", provider: "openai" as const },
   { model: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "openai" as const },
+  { model: MODEL_GEMINI_HELIUM, label: "Gemini Helium", provider: "gemini" as const },
 ]);
 
 export function supportsImages(provider: AiProviderName, model: string): boolean {

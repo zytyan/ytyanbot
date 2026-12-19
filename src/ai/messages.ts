@@ -42,14 +42,14 @@ export function compactText(message: AiMessage): string {
   return `[ ${message.username} ${timestamp} ]\n${message.text ?? ""}`;
 }
 
-function withoutDeepseekSearch(messages: ModelMessage[]): ModelMessage[] {
+function withoutWebSearch(messages: ModelMessage[]): ModelMessage[] {
   return messages.flatMap((message): ModelMessage[] => {
     if (message.role !== "assistant" || !Array.isArray(message.content)) return [message];
     const content = message.content.filter((part) =>
       !((part.type === "tool-call" || part.type === "tool-result") &&
         part.toolName === "web_search")
     ).map((part) => {
-      // The SDK stores search citations on the text they reference.
+      // The Anthropic protocol also stores citations on the text they reference.
       if (part.type !== "text") return part;
       const anthropic = part.providerOptions?.anthropic;
       if (!anthropic?.citations) return part;
@@ -79,8 +79,8 @@ export function modelMessages(
         if (
           payload.provider === provider && payload.mode === mode && Array.isArray(payload.messages)
         ) {
-          return mode === "deepseek-anthropic"
-            ? withoutDeepseekSearch(payload.messages)
+          return mode === "deepseek-anthropic" || mode === "openai-responses"
+            ? withoutWebSearch(payload.messages)
             : payload.messages;
         }
       }

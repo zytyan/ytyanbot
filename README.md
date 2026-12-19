@@ -79,9 +79,14 @@ Sol（`gpt-6.2-sol`）。 两者直连 OpenAI Responses API，使用
 `store: false`，从本地回复链重建上下文并回放加密推理内容。 支持文字和图片，视频和动画不会上传到
 OpenAI。
 
-`/model` 中的 `Gemini 4 Neon`（`gemini-4-neon`）和 `Gemini 4 Hydrogen`（`gemini-4-hydrogen`） 使用
-`GEMINI_API_KEY` 或 `gemini-key` 直连 Google 官方 Gemini API。两者优先走 Interactions， 使用 `low`
-思考等级和 Google 隐式缓存。
+GPT-6.3 Astra 可按需调用
+[OpenAI 联网搜索](https://developers.openai.com/api/docs/guides/tools-web-search)。 每次 Responses
+请求最多调用三次搜索工具，搜索可能产生额外费用。Telegram 回复保留正文中的引用，
+并在文末最多补充八条来源链接。GPT-6.2 Sol 未开启搜索。
+
+`/model` 中的 `Gemini 4 Neon`（`gemini-4-neon`）、`Gemini 4 Hydrogen`（`gemini-4-hydrogen`）和
+`Gemini Helium`（`gemini-helium`）使用 `GEMINI_API_KEY` 或 `gemini-key` 直连 Google 官方 Gemini
+API。三者优先走 Interactions，使用 `low` 思考等级和 Google 隐式缓存。
 
 2026-12-02 核对了 Google 官方生成接口。机器人按下表将已重定向的官方模型 ID 换为目标 ID。
 聊天默认选择即时生效，已有会话在下次生成时重建模型状态。历史请求、已生成回复和用量保留原模型记录。
